@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "fajr-app",
+    "name": "Fajr",
     "slug": "fajr-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,7 +13,19 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.rezjwanaziz.fajr",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSCameraUsageDescription": "De app heeft toegang tot je camera nodig om een foto te maken van je scan object en om het alarm te stoppen.",
+        "NSUserNotificationUsageDescription": "Fajr gebruikt notificaties om je wekker te laten afgaan.",
+        "NSAlarmKitUsageDescription": "Fajr gebruikt AlarmKit om je wekker te laten afgaan, ook als je telefoon op stil staat.",
+        "UIBackgroundModes": [
+          "fetch",
+          "remote-notification"
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -25,6 +37,44 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "De app heeft toegang tot je camera nodig om een foto te maken van je scan object en om het alarm te stoppen."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "assets/alarm1.wav",
+            "assets/alarm2.wav",
+            "assets/adhan.mp3"
+          ]
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "26.0"
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9d0144c2-4725-4393-9eea-175cff9af09a"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9d0144c2-4725-4393-9eea-175cff9af09a"
     }
   }
 }
