@@ -1,8 +1,10 @@
-import { NativeModule, requireNativeModule } from 'expo-modules-core';
+import { requireNativeModule } from 'expo-modules-core';
 
 interface AlarmKitModuleInterface {
   isAvailable(): Promise<boolean>;
-  requestAuthorization(): Promise<boolean>;
+  checkAuthorizationStatus(): Promise<string>;
+  requestAuthorization(): Promise<string>;
+  scheduleTestAlarm(secondsFromNow: number): Promise<string>;
   scheduleAlarm(timestamp: number, title: string): Promise<boolean>;
   cancelAlarm(): Promise<boolean>;
 }
@@ -23,11 +25,27 @@ export async function alarmKitIsAvailable(): Promise<boolean> {
   }
 }
 
-export async function alarmKitRequestAuthorization(): Promise<boolean> {
+export async function alarmKitCheckAuthorizationStatus(): Promise<string> {
   try {
-    return await module?.requestAuthorization() ?? false;
-  } catch {
-    return false;
+    return await module?.checkAuthorizationStatus() ?? 'module_not_loaded';
+  } catch (e: any) {
+    return 'error: ' + (e?.message ?? 'unknown');
+  }
+}
+
+export async function alarmKitRequestAuthorization(): Promise<string> {
+  try {
+    return await module?.requestAuthorization() ?? 'module_not_loaded';
+  } catch (e: any) {
+    return 'error: ' + (e?.message ?? 'unknown');
+  }
+}
+
+export async function alarmKitScheduleTestAlarm(secondsFromNow: number): Promise<string> {
+  try {
+    return await module?.scheduleTestAlarm(secondsFromNow) ?? 'module_not_loaded';
+  } catch (e: any) {
+    return 'error: ' + (e?.message ?? 'unknown');
   }
 }
 

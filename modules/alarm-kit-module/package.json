@@ -1,0 +1,11 @@
+{
+  "name": "alarm-kit-module",
+  "version": "1.0.0",
+  "description": "Local AlarmKit native module for Fajr app",
+  "main": "index.js",
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

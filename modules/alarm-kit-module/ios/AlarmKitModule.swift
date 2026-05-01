@@ -1,0 +1,90 @@
+import Foundation
+import ExpoModulesCore
+
+#if canImport(AlarmKit)
+import AlarmKit
+import SwiftUI
+#endif
+
+public class AlarmKitModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("AlarmKitModule")
+
+    AsyncFunction("isAvailable") { () -> Bool in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        return true
+      }
+      #endif
+      return false
+    }
+
+    AsyncFunction("checkAuthorizationStatus") { () -> String in
+      return "unknown_no_status_api"
+    }
+
+    AsyncFunction("requestAuthorization") { () -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        do {
+          let state = try await AlarmManager.shared.requestAuthorization()
+          switch state {
+          case .authorized:
+            return "authorized"
+          case .denied:
+            return "denied"
+          case .notDetermined:
+            return "not_determined"
+          @unknown default:
+            return "unknown: \(state)"
+          }
+        } catch {
+          return "error: \(error.localizedDescription)"
+        }
+      }
+      return "unsupported_ios_version"
+      #else
+      return "alarmkit_not_importable"
+      #endif
+    }
+
+    AsyncFunction("scheduleTestAlarm") { (secondsFromNow: Double) -> String in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        do {
+          struct TestMetadata: AlarmMetadata {}
+          let stopButton = AlarmButton(
+            text: LocalizedStringResource(stringLiteral: "Stop"),
+            textColor: .white,
+            systemImageName: "stop.fill"
+          )
+          let alert = AlarmPresentation.Alert(
+            title: LocalizedStringResource(stringLiteral: "Testalarm"),
+            stopButton: stopButton
+          )
+          let presentation = AlarmPresentation(alert: alert)
+          let attributes = AlarmAttributes<TestMetadata>(
+            presentation: presentation,
+            tintColor: Color(red: 0.78, green: 0.66, blue: 0.43)
+          )
+          let countdown = Alarm.CountdownDuration(
+            preAlert: secondsFromNow,
+            postAlert: 60
+          )
+          let configuration = AlarmManager.AlarmConfiguration(
+            countdownDuration: countdown,
+            attributes: attributes
+          )
+          try await AlarmManager.shared.schedule(id: UUID(), configuration: configuration)
+          return "scheduled"
+        } catch {
+          return "error: \(error.localizedDescription)"
+        }
+      }
+      return "unsupported_ios_version"
+      #else
+      return "alarmkit_not_importable"
+      #endif
+    }
+  }
+}
