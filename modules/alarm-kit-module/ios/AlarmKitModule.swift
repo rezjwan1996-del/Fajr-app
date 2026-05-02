@@ -23,6 +23,12 @@ public class AlarmKitModule: Module {
       return "unknown_no_status_api"
     }
 
+    AsyncFunction("getAndClearAlarmStopped") { () -> Bool in
+      let value = UserDefaults.standard.bool(forKey: "fajr_alarm_stopped")
+      UserDefaults.standard.set(false, forKey: "fajr_alarm_stopped")
+      return value
+    }
+
     AsyncFunction("requestAuthorization") { () -> String in
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) {
@@ -85,6 +91,47 @@ public class AlarmKitModule: Module {
       #else
       return "alarmkit_not_importable"
       #endif
+    }
+
+    AsyncFunction("scheduleAlarm") { (timestamp: Double, title: String) -> Bool in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        do {
+          let alarmDate = Date(timeIntervalSince1970: timestamp)
+          let duration = alarmDate.timeIntervalSinceNow
+          guard duration > 0 else { return false }
+          struct FajrMetadata: AlarmMetadata {}
+          let stopButton = AlarmButton(
+            text: LocalizedStringResource(stringLiteral: "Stop"),
+            textColor: .white,
+            systemImageName: "stop.fill"
+          )
+          let alert = AlarmPresentation.Alert(
+            title: LocalizedStringResource(stringLiteral: title),
+            stopButton: stopButton
+          )
+          let presentation = AlarmPresentation(alert: alert)
+          let attributes = AlarmAttributes<FajrMetadata>(
+            presentation: presentation,
+            tintColor: Color(red: 0.78, green: 0.66, blue: 0.43)
+          )
+          let countdown = Alarm.CountdownDuration(
+            preAlert: duration,
+            postAlert: 5 * 60
+          )
+          let configuration = AlarmManager.AlarmConfiguration(
+            countdownDuration: countdown,
+            attributes: attributes,
+            stopIntent: FajrStopIntent()
+          )
+          try await AlarmManager.shared.schedule(id: UUID(), configuration: configuration)
+          return true
+        } catch {
+          return false
+        }
+      }
+      #endif
+      return false
     }
   }
 }

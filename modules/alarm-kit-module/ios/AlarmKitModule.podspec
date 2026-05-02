@@ -11,6 +11,6 @@ Pod::Spec.new do |s|
   s.license        = { :type => 'MIT' }
   s.platforms      = { :ios => '16.0' }
   s.source         = { :path => '.' }
-  s.source_files   = '*.swift'
+  s.source_files   = '**/*.swift'
   s.dependency     'ExpoModulesCore'
 end

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
+import { AppState, AppStateStatus, View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
@@ -8,6 +8,7 @@ import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
 import { configureAudioSession, startAlarmSound } from './constants/alarm';
 import { loadOnboardingComplete } from './constants/storage';
+import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
 import OnboardingScreen from './screens/OnboardingScreen';
 import HomeScreen from './screens/HomeScreen';
@@ -36,7 +37,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export default function App() {
   const navigationRef = useRef<NavigationContainerRef<RootStackParamList>>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [initialRoute, setInitialRoute] = useState<'Onboarding' | 'Home'>('Onboarding');
+  const [initialRoute, setInitialRoute] = useState<'Onboarding' | 'Home' | 'Alarm'>('Onboarding');
 
   useEffect(() => {
     (async () => {
@@ -58,6 +59,14 @@ export default function App() {
         configureRevenueCat();
       } catch (e) {
         console.error('[RevenueCat] configuratie mislukt:', e);
+      }
+
+      // Als app geopend werd via AlarmKit Stop/slide
+      const alarmKitStopped = await alarmKitGetAndClearAlarmStopped();
+      if (alarmKitStopped) {
+        setInitialRoute('Alarm');
+        setIsLoading(false);
+        return;
       }
 
       // Als app geopend werd via notificatietap terwijl hij gesloten was
@@ -86,9 +95,27 @@ export default function App() {
       }
     });
 
+    // AlarmKit Stop/slide: app komt vanuit background naar foreground
+    let previousAppState: AppStateStatus = AppState.currentState;
+    const appStateSubscription = AppState.addEventListener('change', async (nextState: AppStateStatus) => {
+      const comingToForeground =
+        (previousAppState === 'background' || previousAppState === 'inactive') &&
+        nextState === 'active';
+      previousAppState = nextState;
+
+      if (!comingToForeground) return;
+
+      const stopped = await alarmKitGetAndClearAlarmStopped();
+      console.log('[AlarmKit] foreground check — alarmStopped:', stopped);
+      if (stopped) {
+        navigationRef.current?.navigate('Alarm');
+      }
+    });
+
     return () => {
       responseSubscription.remove();
       receivedSubscription.remove();
+      appStateSubscription.remove();
     };
   }, []);
 

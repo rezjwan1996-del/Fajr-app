@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { alarmKitIsAvailable, alarmKitCheckAuthorizationStatus, alarmKitRequestAuthorization, alarmKitScheduleTestAlarm } from '../src/utils/AlarmKitNative';
+import { alarmKitIsAvailable, alarmKitCheckAuthorizationStatus, alarmKitRequestAuthorization, alarmKitScheduleTestAlarm, alarmKitScheduleAlarm, alarmKitGetAndClearAlarmStopped } from '../src/utils/AlarmKitNative';
 import {
   Alert,
   View,
@@ -74,10 +74,23 @@ export default function HomeScreen({ navigation }: Props) {
     const minute = tempDate.getMinutes();
     await saveFajrTime(hour, minute);
 
-    await scheduleFajrAlarm(hour, minute);
-    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-    console.log('Scheduled notifications:', JSON.stringify(scheduled));
-    Alert.alert('Scheduled', JSON.stringify(scheduled.length) + ' notificaties');
+    const useAlarmKit = await alarmKitIsAvailable();
+
+    if (useAlarmKit) {
+      const now = new Date();
+      const alarmDate = new Date();
+      alarmDate.setHours(hour, minute, 0, 0);
+      if (alarmDate <= now) alarmDate.setDate(alarmDate.getDate() + 1);
+      const timestamp = alarmDate.getTime() / 1000;
+      const success = await alarmKitScheduleAlarm(timestamp, 'Fajr');
+      Alert.alert(success ? 'AlarmKit alarm gepland' : 'AlarmKit planning mislukt');
+    } else {
+      await scheduleFajrAlarm(hour, minute);
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      console.log('Scheduled notifications:', JSON.stringify(scheduled));
+      Alert.alert('Scheduled', JSON.stringify(scheduled.length) + ' notificaties');
+    }
+
     setAlarmConfirmed(true);
     setTimeout(() => setAlarmConfirmed(false), 3000);
     Alert.alert(
@@ -248,6 +261,14 @@ export default function HomeScreen({ navigation }: Props) {
           }}
         >
           <Text>Plan testalarm over 60 sec</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={async () => {
+            const stopped = await alarmKitGetAndClearAlarmStopped();
+            setAlarmKitDebug(`getAndClearAlarmStopped: ${stopped}`);
+          }}
+        >
+          <Text>Check alarm stopped flag</Text>
         </TouchableOpacity>
         {alarmKitDebug !== null && <Text>{alarmKitDebug}</Text>}
 

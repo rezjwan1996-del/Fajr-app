@@ -3,6 +3,7 @@ import { requireNativeModule } from 'expo-modules-core';
 interface AlarmKitModuleInterface {
   isAvailable(): Promise<boolean>;
   checkAuthorizationStatus(): Promise<string>;
+  getAndClearAlarmStopped(): Promise<boolean>;
   requestAuthorization(): Promise<string>;
   scheduleTestAlarm(secondsFromNow: number): Promise<string>;
   scheduleAlarm(timestamp: number, title: string): Promise<boolean>;
@@ -30,6 +31,14 @@ export async function alarmKitCheckAuthorizationStatus(): Promise<string> {
     return await module?.checkAuthorizationStatus() ?? 'module_not_loaded';
   } catch (e: any) {
     return 'error: ' + (e?.message ?? 'unknown');
+  }
+}
+
+export async function alarmKitGetAndClearAlarmStopped(): Promise<boolean> {
+  try {
+    return await module?.getAndClearAlarmStopped() ?? false;
+  } catch {
+    return false;
   }
 }
 
