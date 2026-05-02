@@ -54,6 +54,17 @@ export async function loadAlarmPermissionShown(): Promise<boolean> {
   return value === 'true';
 }
 
+const ALARM_CHALLENGE_KEY = 'alarm_challenge_active';
+
+export async function saveAlarmChallengeActive(active: boolean): Promise<void> {
+  await AsyncStorage.setItem(ALARM_CHALLENGE_KEY, active ? 'true' : 'false');
+}
+
+export async function loadAlarmChallengeActive(): Promise<boolean> {
+  const value = await AsyncStorage.getItem(ALARM_CHALLENGE_KEY);
+  return value === 'true';
+}
+
 export async function saveScanObject(choice: 'wc' | 'douche' | 'wasbak'): Promise<void> {
   await AsyncStorage.setItem(SCAN_OBJECT_KEY, choice);
 }

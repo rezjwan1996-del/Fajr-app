@@ -7,7 +7,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
 import { configureAudioSession, startAlarmSound } from './constants/alarm';
-import { loadOnboardingComplete } from './constants/storage';
+import { loadOnboardingComplete, loadAlarmChallengeActive } from './constants/storage';
 import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
 import OnboardingScreen from './screens/OnboardingScreen';
@@ -69,6 +69,15 @@ export default function App() {
         return;
       }
 
+      // Als app geforceerd herstart werd tijdens actieve scan challenge
+      const challengeActive = await loadAlarmChallengeActive();
+      if (challengeActive) {
+        console.log('[Challenge] persistentie: hervat scan scherm na herstart');
+        setInitialRoute('Alarm');
+        setIsLoading(false);
+        return;
+      }
+
       // Als app geopend werd via notificatietap terwijl hij gesloten was
       const lastResponse = await Notifications.getLastNotificationResponseAsync();
       if (lastResponse?.notification.request.identifier === 'fajr-alarm') {
@@ -108,6 +117,13 @@ export default function App() {
       const stopped = await alarmKitGetAndClearAlarmStopped();
       console.log('[AlarmKit] foreground check — alarmStopped:', stopped);
       if (stopped) {
+        navigationRef.current?.navigate('Alarm');
+        return;
+      }
+
+      const challengeActive = await loadAlarmChallengeActive();
+      console.log('[Challenge] foreground check — challengeActive:', challengeActive);
+      if (challengeActive) {
         navigationRef.current?.navigate('Alarm');
       }
     });

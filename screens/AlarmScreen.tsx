@@ -13,7 +13,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { startAlarmSound, stopAlarmSound } from '../constants/alarm';
-import { loadScanObject } from '../constants/storage';
+import { loadScanObject, saveAlarmChallengeActive } from '../constants/storage';
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
 
@@ -42,6 +42,7 @@ export default function AlarmScreen({ navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
 
   useEffect(() => {
+    saveAlarmChallengeActive(true);
     startAlarmSound();
     loadScanObject().then(setScanChoice);
     return () => {
@@ -110,9 +111,11 @@ export default function AlarmScreen({ navigation }: Props) {
       const newFailCount = failCount + 1;
 
       if (answer.includes('YES')) {
+        await saveAlarmChallengeActive(false);
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else if (newFailCount >= 3) {
+        await saveAlarmChallengeActive(false);
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else {
@@ -123,6 +126,7 @@ export default function AlarmScreen({ navigation }: Props) {
     } catch {
       const newFailCount = failCount + 1;
       if (newFailCount >= 3) {
+        await saveAlarmChallengeActive(false);
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else {
@@ -164,8 +168,7 @@ export default function AlarmScreen({ navigation }: Props) {
       {/* Bovenaan */}
       <View style={styles.top}>
         <Text style={styles.label}>FAJR</Text>
-        <Text style={styles.time}>05:57</Text>
-        <Text style={styles.subtitle}>Tijd om op te staan</Text>
+<Text style={styles.subtitle}>Tijd om op te staan</Text>
       </View>
 
       {/* Scan gebied */}
@@ -189,6 +192,7 @@ export default function AlarmScreen({ navigation }: Props) {
 
       {/* Onderaan */}
       <View style={styles.bottom}>
+        <Text style={styles.persistenceWarning}>{"⚠️ Sluit de app niet.\nJe alarm stopt pas nadat je een foto maakt."}</Text>
         <TouchableOpacity style={styles.button} activeOpacity={0.8} onPress={handleCameraOpen}>
           <Text style={styles.buttonText}>Camera openen</Text>
         </TouchableOpacity>
@@ -323,6 +327,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8e8e93',
     letterSpacing: 0.1,
+  },
+  persistenceWarning: {
+    fontSize: 13,
+    color: '#ff9f0a',
+    textAlign: 'center',
+    fontWeight: '500',
   },
 
   // Checking
