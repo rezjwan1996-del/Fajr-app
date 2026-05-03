@@ -21,6 +21,7 @@
         "NSUserNotificationUsageDescription": "Fajr gebruikt notificaties om je wekker te laten afgaan.",
         "NSAlarmKitUsageDescription": "Fajr gebruikt alarms om je op de gekozen tijd wakker te maken voor het Fajr-gebed.",
         "UIBackgroundModes": [
+          "audio",
           "fetch",
           "remote-notification"
         ],

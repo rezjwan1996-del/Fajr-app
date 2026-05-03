@@ -53,3 +53,15 @@ export async function stopAlarmSound(): Promise<void> {
     sound = null;
   }
 }
+
+export async function ensureAlarmSoundPlaying(): Promise<void> {
+  if (sound) {
+    try {
+      const status = await sound.getStatusAsync();
+      if (status.isLoaded && status.isPlaying) return;
+      await sound.unloadAsync();
+    } catch {}
+    sound = null;
+  }
+  await startAlarmSound();
+}

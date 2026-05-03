@@ -17,7 +17,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
-import { saveFajrTime, loadFajrTime, StreakData } from '../constants/storage';
+import { saveFajrTime, loadFajrTime, StreakData, saveAlarmTriggerTimestamp } from '../constants/storage';
 import { requestPermissions, scheduleFajrAlarm } from '../constants/notifications';
 import * as Notifications from 'expo-notifications';
 import { useDailyVerse } from '../constants/useDailyVerse';
@@ -81,7 +81,9 @@ export default function HomeScreen({ navigation }: Props) {
       alarmDate.setHours(hour, minute, 0, 0);
       if (alarmDate <= now) alarmDate.setDate(alarmDate.getDate() + 1);
       const timestamp = alarmDate.getTime() / 1000;
+      await saveAlarmTriggerTimestamp(timestamp);
       const success = await alarmKitScheduleAlarm(timestamp, 'Fajr');
+      console.log('[Home] AlarmKit alarm gepland, timestamp:', timestamp, 'success:', success);
       Alert.alert(success ? 'AlarmKit alarm gepland' : 'AlarmKit planning mislukt');
     } else {
       await scheduleFajrAlarm(hour, minute);

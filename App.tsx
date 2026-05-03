@@ -7,7 +7,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
 import { configureAudioSession, startAlarmSound } from './constants/alarm';
-import { loadOnboardingComplete, loadAlarmChallengeActive } from './constants/storage';
+import { loadOnboardingComplete, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, saveAlarmChallengeActive } from './constants/storage';
 import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
 import OnboardingScreen from './screens/OnboardingScreen';
@@ -63,7 +63,10 @@ export default function App() {
 
       // Als app geopend werd via AlarmKit Stop/slide
       const alarmKitStopped = await alarmKitGetAndClearAlarmStopped();
+      console.log('[App] startup — alarmKitStopped:', alarmKitStopped);
       if (alarmKitStopped) {
+        console.log('[App] AlarmKit stop gedetecteerd bij startup → Alarm scherm');
+        await saveAlarmChallengeActive(true);
         setInitialRoute('Alarm');
         setIsLoading(false);
         return;
@@ -71,11 +74,26 @@ export default function App() {
 
       // Als app geforceerd herstart werd tijdens actieve scan challenge
       const challengeActive = await loadAlarmChallengeActive();
+      console.log('[App] startup — challengeActive:', challengeActive);
       if (challengeActive) {
         console.log('[Challenge] persistentie: hervat scan scherm na herstart');
         setInitialRoute('Alarm');
         setIsLoading(false);
         return;
+      }
+
+      // Banner tap: alarm tijd verstreken maar challenge nog niet gestart
+      const triggerTs = await loadAlarmTriggerTimestamp();
+      if (triggerTs !== null) {
+        const elapsed = Date.now() / 1000 - triggerTs;
+        console.log('[App] startup — triggerTs:', triggerTs, 'elapsed:', Math.round(elapsed), 's');
+        if (elapsed >= 0 && elapsed < 3600) {
+          console.log('[App] alarmTriggered bij startup → Alarm scherm');
+          await saveAlarmChallengeActive(true);
+          setInitialRoute('Alarm');
+          setIsLoading(false);
+          return;
+        }
       }
 
       // Als app geopend werd via notificatietap terwijl hij gesloten was
@@ -115,23 +133,50 @@ export default function App() {
       if (!comingToForeground) return;
 
       const stopped = await alarmKitGetAndClearAlarmStopped();
-      console.log('[AlarmKit] foreground check — alarmStopped:', stopped);
+      console.log('[App] foreground — alarmKitStopped:', stopped);
       if (stopped) {
+        console.log('[App] AlarmKit stop → Alarm scherm');
+        await saveAlarmChallengeActive(true);
         navigationRef.current?.navigate('Alarm');
         return;
       }
 
       const challengeActive = await loadAlarmChallengeActive();
-      console.log('[Challenge] foreground check — challengeActive:', challengeActive);
+      console.log('[App] foreground — challengeActive:', challengeActive);
       if (challengeActive) {
         navigationRef.current?.navigate('Alarm');
+        return;
+      }
+
+      // Banner tap: alarm tijd verstreken maar challenge nog niet gestart
+      const triggerTs = await loadAlarmTriggerTimestamp();
+      if (triggerTs !== null) {
+        const elapsed = Date.now() / 1000 - triggerTs;
+        console.log('[App] foreground — triggerTs elapsed:', Math.round(elapsed), 's');
+        if (elapsed >= 0 && elapsed < 3600) {
+          console.log('[App] alarmTriggered bij foreground → Alarm scherm');
+          await saveAlarmChallengeActive(true);
+          navigationRef.current?.navigate('Alarm');
+        }
       }
     });
+
+    // Interval: vang FajrStopIntent op terwijl app al actief is (banner tap gevolgd door X tap)
+    // openAppWhenRun=true veroorzaakt dan geen AppState transitie
+    const stopFlagInterval = setInterval(async () => {
+      if (AppState.currentState !== 'active') return;
+      const stopped = await alarmKitGetAndClearAlarmStopped();
+      if (!stopped) return;
+      console.log('[App] interval — alarmKit stop flag gevonden, app was al actief → Alarm scherm');
+      await saveAlarmChallengeActive(true);
+      navigationRef.current?.navigate('Alarm');
+    }, 2000);
 
     return () => {
       responseSubscription.remove();
       receivedSubscription.remove();
       appStateSubscription.remove();
+      clearInterval(stopFlagInterval);
     };
   }, []);
 

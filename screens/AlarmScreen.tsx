@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -12,8 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
-import { startAlarmSound, stopAlarmSound } from '../constants/alarm';
-import { loadScanObject, saveAlarmChallengeActive } from '../constants/storage';
+import { startAlarmSound, stopAlarmSound, ensureAlarmSoundPlaying } from '../constants/alarm';
+import { loadScanObject, saveAlarmChallengeActive, loadAlarmChallengeActive, clearAlarmTriggerTimestamp } from '../constants/storage';
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
 
@@ -42,11 +43,25 @@ export default function AlarmScreen({ navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
 
   useEffect(() => {
+    console.log('[AlarmScreen] mount — alarmChallengeActive: true, audio starten');
     saveAlarmChallengeActive(true);
     startAlarmSound();
     loadScanObject().then(setScanChoice);
+
+    const appStateSubscription = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'active') {
+        const challengeStillActive = await loadAlarmChallengeActive();
+        console.log('[AlarmScreen] foreground — challengeActive:', challengeStillActive);
+        if (challengeStillActive) {
+          ensureAlarmSoundPlaying();
+        }
+      }
+    });
+
     return () => {
+      appStateSubscription.remove();
       stopAlarmSound();
+      console.log('[AlarmScreen] unmount — audio gestopt');
     };
   }, []);
 
@@ -105,17 +120,42 @@ export default function AlarmScreen({ navigation }: Props) {
       const json = await response.json();
       console.log('[OpenAI] status:', response.status);
       console.log('[OpenAI] response:', JSON.stringify(json, null, 2));
+
+      if (!response.ok) {
+        const errorMsg = json.error?.message ?? `HTTP ${response.status}`;
+        const keyPresent = !!OPENAI_API_KEY;
+        const debugText = `API fout (${response.status}): ${errorMsg} | key aanwezig: ${keyPresent}`;
+        console.error('[OpenAI] error:', debugText);
+        const newFailCount = failCount + 1;
+        if (newFailCount >= 3) {
+          console.log('[AlarmScreen] 3 API-fouten — challenge beëindigd, audio stoppen');
+          await saveAlarmChallengeActive(false);
+          await clearAlarmTriggerTimestamp();
+          await stopAlarmSound();
+          navigation.navigate('Routine');
+        } else {
+          setFailCount(newFailCount);
+          setScanError(debugText);
+          setShowCamera(true);
+        }
+        return;
+      }
+
       const answer = (json.choices?.[0]?.message?.content ?? '').trim().toUpperCase();
       console.log('[OpenAI] answer:', answer);
 
       const newFailCount = failCount + 1;
 
       if (answer.includes('YES')) {
+        console.log('[AlarmScreen] scan geslaagd — challenge beëindigd, audio stoppen');
         await saveAlarmChallengeActive(false);
+        await clearAlarmTriggerTimestamp();
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else if (newFailCount >= 3) {
+        console.log('[AlarmScreen] 3 mislukte scans — challenge beëindigd, audio stoppen');
         await saveAlarmChallengeActive(false);
+        await clearAlarmTriggerTimestamp();
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else {
@@ -123,15 +163,19 @@ export default function AlarmScreen({ navigation }: Props) {
         setScanError(`Richt de camera op de ${objectNl} en probeer opnieuw`);
         setShowCamera(true);
       }
-    } catch {
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.error('[OpenAI] catch error:', errMsg);
       const newFailCount = failCount + 1;
       if (newFailCount >= 3) {
+        console.log('[AlarmScreen] 3 netwerkfouten — challenge beëindigd, audio stoppen');
         await saveAlarmChallengeActive(false);
+        await clearAlarmTriggerTimestamp();
         await stopAlarmSound();
         navigation.navigate('Routine');
       } else {
         setFailCount(newFailCount);
-        setScanError('Controleer je internetverbinding en probeer opnieuw');
+        setScanError(`Netwerkfout: ${errMsg}`);
         setShowCamera(true);
       }
     } finally {

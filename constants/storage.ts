@@ -65,6 +65,23 @@ export async function loadAlarmChallengeActive(): Promise<boolean> {
   return value === 'true';
 }
 
+const ALARM_TRIGGER_TS_KEY = 'alarm_trigger_timestamp';
+
+export async function saveAlarmTriggerTimestamp(unixSeconds: number): Promise<void> {
+  await AsyncStorage.setItem(ALARM_TRIGGER_TS_KEY, String(unixSeconds));
+  console.log('[Storage] alarmTriggerTimestamp opgeslagen:', unixSeconds);
+}
+
+export async function loadAlarmTriggerTimestamp(): Promise<number | null> {
+  const val = await AsyncStorage.getItem(ALARM_TRIGGER_TS_KEY);
+  return val ? Number(val) : null;
+}
+
+export async function clearAlarmTriggerTimestamp(): Promise<void> {
+  await AsyncStorage.removeItem(ALARM_TRIGGER_TS_KEY);
+  console.log('[Storage] alarmTriggerTimestamp gewist');
+}
+
 export async function saveScanObject(choice: 'wc' | 'douche' | 'wasbak'): Promise<void> {
   await AsyncStorage.setItem(SCAN_OBJECT_KEY, choice);
 }
