@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { alarmKitIsAvailable, alarmKitCheckAuthorizationStatus, alarmKitRequestAuthorization, alarmKitScheduleTestAlarm, alarmKitScheduleAlarm, alarmKitGetAndClearAlarmStopped } from '../src/utils/AlarmKitNative';
+import { alarmKitIsAvailable, alarmKitScheduleAlarm } from '../src/utils/AlarmKitNative';
 import {
   Alert,
   View,
@@ -46,7 +46,6 @@ export default function HomeScreen({ navigation }: Props) {
   const [showPicker, setShowPicker] = useState(false);
   const [tempDate, setTempDate] = useState<Date>(fajrDate);
   const [alarmConfirmed, setAlarmConfirmed] = useState(false);
-  const [alarmKitDebug, setAlarmKitDebug] = useState<string | null>(null);
 
   useEffect(() => {
     requestPermissions();
@@ -93,11 +92,6 @@ export default function HomeScreen({ navigation }: Props) {
 
     setAlarmConfirmed(true);
     setTimeout(() => setAlarmConfirmed(false), 3000);
-    Alert.alert(
-      'Belangrijk',
-      'Zet je telefoon niet op stil zodat de Fajr wekker je kan wekken.\n\nAndere meldingen kun je uitzetten via Instellingen > Meldingen.',
-      [{ text: 'Begrepen' }]
-    );
   }
 
   function cancelPicker() {
@@ -241,36 +235,6 @@ export default function HomeScreen({ navigation }: Props) {
           )}
         </View>
 
-        {/* TEST — AlarmKit debug */}
-        <TouchableOpacity
-          onPress={async () => {
-            const available = await alarmKitIsAvailable();
-            const status = await alarmKitCheckAuthorizationStatus();
-            const request = await alarmKitRequestAuthorization();
-            setAlarmKitDebug(
-              `available: ${available}\nstatus: ${status}\nrequest: ${request}`
-            );
-          }}
-        >
-          <Text>Test AlarmKit toestemming</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={async () => {
-            const result = await alarmKitScheduleTestAlarm(60);
-            setAlarmKitDebug(`scheduleTestAlarm(60): ${result}`);
-          }}
-        >
-          <Text>Plan testalarm over 60 sec</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={async () => {
-            const stopped = await alarmKitGetAndClearAlarmStopped();
-            setAlarmKitDebug(`getAndClearAlarmStopped: ${stopped}`);
-          }}
-        >
-          <Text>Check alarm stopped flag</Text>
-        </TouchableOpacity>
-        {alarmKitDebug !== null && <Text>{alarmKitDebug}</Text>}
 
       </View>
 

@@ -19,7 +19,7 @@
       "infoPlist": {
         "NSCameraUsageDescription": "De app heeft toegang tot je camera nodig om een foto te maken van je scan object en om het alarm te stoppen.",
         "NSUserNotificationUsageDescription": "Fajr gebruikt notificaties om je wekker te laten afgaan.",
-        "NSAlarmKitUsageDescription": "Fajr gebruikt AlarmKit om je wekker te laten afgaan, ook als je telefoon op stil staat.",
+        "NSAlarmKitUsageDescription": "Fajr gebruikt alarms om je op de gekozen tijd wakker te maken voor het Fajr-gebed.",
         "UIBackgroundModes": [
           "fetch",
           "remote-notification"

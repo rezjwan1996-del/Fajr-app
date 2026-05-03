@@ -70,9 +70,6 @@ export default function OnboardingScreen({ navigation }: Props) {
             <Text style={styles.pageSub}>
               Maak een foto van een object in je huis om het alarm te stoppen. Geen snooze mogelijk.
             </Text>
-            <Text style={styles.pageWarning}>
-              🔔 Zorg dat je telefoon niet op stil staat zodat de Fajr wekker je kan wekken.
-            </Text>
           </View>
         </View>
 
