@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { useDailyVerse } from '../constants/useDailyVerse';
@@ -20,6 +21,7 @@ const GREEN = '#2d9e6b';
 
 export default function CompletedScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [checked, setChecked] = useState(false);
   const { verse, loading: verseLoading } = useDailyVerse();
   const [streakData, setStreakData] = useState<StreakData>({
@@ -47,11 +49,11 @@ export default function CompletedScreen({ navigation }: Props) {
         <View style={styles.checkCircle}>
           <Text style={styles.checkMark}>✓</Text>
         </View>
-        <Text style={styles.headerTitle}>Fajr gebeden</Text>
+        <Text style={styles.headerTitle}>{t('completed.title')}</Text>
         <Text style={styles.headerSub}>
           {streakData.currentStreak > 0
-            ? `MashaAllah — dag ${streakData.currentStreak} op rij`
-            : 'Goed gedaan!'}
+            ? t('completed.streakMessage', { count: streakData.currentStreak })
+            : t('completed.streakDone')}
         </Text>
       </View>
 
@@ -63,7 +65,7 @@ export default function CompletedScreen({ navigation }: Props) {
         {/* Kaart 1 — Streak */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardLabel}>STREAK</Text>
+            <Text style={styles.cardLabel}>{t('completed.streakLabel')}</Text>
             {streakData.currentStreak > 0 && (
               <Text style={styles.mashaAllah}>MashaAllah ✦</Text>
             )}
@@ -98,23 +100,23 @@ export default function CompletedScreen({ navigation }: Props) {
             })}
           </View>
 
-          <Text style={styles.streakCount}>{streakData.currentStreak} dagen op rij</Text>
-          <Text style={styles.streakGoal}>Doel: 30 dagen</Text>
+          <Text style={styles.streakCount}>{t('completed.streak', { count: streakData.currentStreak })}</Text>
+          <Text style={styles.streakGoal}>{t('completed.goal')}</Text>
         </View>
 
         {/* Kaart 2 — Vers van de dag */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardLabel}>VERS VAN DE DAG</Text>
+            <Text style={styles.cardLabel}>{t('completed.verseLabel')}</Text>
           </View>
 
           {verseLoading ? (
-            <Text style={styles.loadingText}>Laden...</Text>
+            <Text style={styles.loadingText}>{t('completed.loading')}</Text>
           ) : (
             <>
               <Text style={styles.arabicText}>{verse?.arabicText}</Text>
               <Text style={styles.verseTranslation}>{verse?.translation}</Text>
-              <Text style={styles.verseSource}>{verse?.reference} — Ibn Kathir</Text>
+              <Text style={styles.verseSource}>{verse?.reference} {t('completed.verseSource')}</Text>
               <View style={styles.verseDivider} />
               <Text style={styles.tafseer}>{verse?.tafseerText}</Text>
             </>
@@ -131,11 +133,11 @@ export default function CompletedScreen({ navigation }: Props) {
             <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
               {checked && <Text style={styles.checkboxTick}>✓</Text>}
             </View>
-            <Text style={styles.checkboxLabel}>Ochtend afgerond</Text>
+            <Text style={styles.checkboxLabel}>{t('completed.morningDone')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.button} activeOpacity={0.8} onPress={() => navigation.navigate('Home')}>
-            <Text style={styles.buttonText}>Terug naar home</Text>
+            <Text style={styles.buttonText}>{t('completed.backHome')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

@@ -22,11 +22,10 @@ export function useSubscription(): SubscriptionState {
       })
       .finally(() => setLoading(false));
 
-    const listener = Purchases.addCustomerInfoUpdateListener(info => {
-      setCustomerInfo(info);
-    });
+    const listener = (info: CustomerInfo) => setCustomerInfo(info);
+    Purchases.addCustomerInfoUpdateListener(listener);
 
-    return () => listener.remove();
+    return () => { Purchases.removeCustomerInfoUpdateListener(listener); };
   }, []);
 
   return {

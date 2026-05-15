@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { saveAlarmPermissionShown } from '../constants/storage';
@@ -10,14 +11,15 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AlarmPermission'>;
 
 export default function AlarmPermissionScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.top}>
         <Text style={styles.icon}>🔔</Text>
-        <Text style={styles.title}>Koppel je wekker</Text>
+        <Text style={styles.title}>{t('alarmPermission.title')}</Text>
         <Text style={styles.subtitle}>
-          Om je te wekken voor Fajr — ook als je telefoon op stil staat of vergrendeld is — heeft de app toestemming nodig voor alarmen.
+          {t('alarmPermission.subtitle')}
         </Text>
       </View>
 
@@ -30,9 +32,9 @@ export default function AlarmPermissionScreen({ navigation }: Props) {
             navigation.navigate('Home');
           }
         }}>
-          <Text style={styles.buttonText}>Geef toestemming</Text>
+          <Text style={styles.buttonText}>{t('alarmPermission.button')}</Text>
         </TouchableOpacity>
-        <Text style={styles.hint}>Je kunt dit later altijd aanpassen in je instellingen</Text>
+        <Text style={styles.hint}>{t('alarmPermission.hint')}</Text>
       </View>
     </View>
   );

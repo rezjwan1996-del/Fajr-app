@@ -2,7 +2,7 @@
   "expo": {
     "name": "Fajr",
     "slug": "fajr-app",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,13 +15,12 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rezjwanaziz.fajr",
-      "buildNumber": "1",
+      "buildNumber": "42",
       "infoPlist": {
         "NSCameraUsageDescription": "De app heeft toegang tot je camera nodig om een foto te maken van je scan object en om het alarm te stoppen.",
         "NSUserNotificationUsageDescription": "Fajr gebruikt notificaties om je wekker te laten afgaan.",
         "NSAlarmKitUsageDescription": "Fajr gebruikt alarms om je op de gekozen tijd wakker te maken voor het Fajr-gebed.",
         "UIBackgroundModes": [
-          "audio",
           "fetch",
           "remote-notification"
         ],
@@ -34,7 +33,14 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.rezjwanaziz.fajr"
     },
     "web": {
       "favicon": "./assets/favicon.png"

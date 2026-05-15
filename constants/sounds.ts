@@ -9,9 +9,9 @@ export const SOUND_FILES: Record<SoundKey, any> = {
   alarm2: require('../assets/alarm2.wav'),
 };
 
-export const SOUND_OPTIONS: { key: SoundKey; label: string; description: string; icon: string }[] = [
-  { key: 'alarm1', label: 'Alarm 1', description: 'Klassiek wekkergeluid', icon: '🔔' },
-  { key: 'alarm2', label: 'Alarm 2', description: 'Rustiger toon',          icon: '🔔' },
+export const SOUND_OPTIONS: { key: SoundKey; labelKey: string; descriptionKey: string; icon: string }[] = [
+  { key: 'alarm1', labelKey: 'soundPicker.optionAlarm1', descriptionKey: 'soundPicker.optionAlarm1Description', icon: '🔔' },
+  { key: 'alarm2', labelKey: 'soundPicker.optionAlarm2', descriptionKey: 'soundPicker.optionAlarm2Description', icon: '🔔' },
 ];
 
 export async function saveSoundChoice(sound: SoundKey): Promise<void> {

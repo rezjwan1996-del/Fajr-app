@@ -7,22 +7,24 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Routine'>;
 
-const STEPS = [
-  { id: 1, label: 'Opgestaan',   emoji: '🛏️',    checkboxLabel: 'Ik ben opgestaan' },
-  { id: 2, label: 'Badkamer',    emoji: '🚽 🚿', checkboxLabel: 'Badkamer gedaan'  },
-  { id: 3, label: 'Wudu',        emoji: '💧',     checkboxLabel: 'Wudu afgerond'    },
-  { id: 4, label: 'Fajr bidden', emoji: '🤲',     checkboxLabel: 'Fajr gebeden'     },
-];
-
 export default function RoutineScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [activeIndex, setActiveIndex] = useState(0);
   const [checked, setChecked] = useState(false);
+
+  const STEPS = [
+    { id: 1, labelKey: 'routine.wakeUp',   emoji: '🛏️',    checkboxLabelKey: 'routine.wakeUpCheck' },
+    { id: 2, labelKey: 'routine.bathroom', emoji: '🚽 🚿', checkboxLabelKey: 'routine.bathroomCheck'  },
+    { id: 3, labelKey: 'routine.wudu',     emoji: '💧',     checkboxLabelKey: 'routine.wuduCheck'    },
+    { id: 4, labelKey: 'routine.fayrPray', emoji: '🤲',     checkboxLabelKey: 'routine.fayrPrayCheck'     },
+  ];
 
   const activeStep = STEPS[activeIndex];
   const doneSteps  = STEPS.slice(0, activeIndex);
@@ -43,8 +45,8 @@ export default function RoutineScreen({ navigation }: Props) {
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 24 }]}>
-        <Text style={styles.headerLabel}>FAJR ROUTINE</Text>
-        <Text style={styles.headerTitle}>Ochtend routine</Text>
+        <Text style={styles.headerLabel}>{t('routine.label')}</Text>
+        <Text style={styles.headerTitle}>{t('routine.title')}</Text>
       </View>
 
       {/* Stappen */}
@@ -58,7 +60,7 @@ export default function RoutineScreen({ navigation }: Props) {
                   <Text style={styles.bulletTick}>✓</Text>
                 </View>
                 <Text style={styles.doneEmoji}>{step.emoji}</Text>
-                <Text style={styles.doneLabel}>{step.label}</Text>
+                <Text style={styles.doneLabel}>{t(step.labelKey)}</Text>
               </View>
             ))}
           </View>
@@ -70,7 +72,7 @@ export default function RoutineScreen({ navigation }: Props) {
             <View style={styles.bulletActive}>
               <Text style={styles.bulletNumber}>{activeStep.id}</Text>
             </View>
-            <Text style={styles.activeLabel}>{activeStep.label}</Text>
+            <Text style={styles.activeLabel}>{t(activeStep.labelKey)}</Text>
           </View>
           <View style={styles.activeIllustration}>
             <Text style={styles.activeEmoji}>{activeStep.emoji}</Text>
@@ -84,7 +86,7 @@ export default function RoutineScreen({ navigation }: Props) {
               <Text style={styles.bulletNumberTodo}>{step.id}</Text>
             </View>
             <Text style={styles.todoEmoji}>{step.emoji}</Text>
-            <Text style={styles.todoLabel}>{step.label}</Text>
+            <Text style={styles.todoLabel}>{t(step.labelKey)}</Text>
           </View>
         ))}
       </View>
@@ -99,7 +101,7 @@ export default function RoutineScreen({ navigation }: Props) {
           <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
             {checked && <Text style={styles.checkboxTick}>✓</Text>}
           </View>
-          <Text style={styles.checkboxLabel}>{activeStep.checkboxLabel}</Text>
+          <Text style={styles.checkboxLabel}>{t(activeStep.checkboxLabelKey)}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -108,7 +110,7 @@ export default function RoutineScreen({ navigation }: Props) {
           onPress={handleNext}
         >
           <Text style={[styles.buttonText, !checked && styles.buttonTextDisabled]}>
-            {isLastStep ? 'Afronden' : 'Volgende stap'}
+            {isLastStep ? t('routine.finish') : t('routine.next')}
           </Text>
         </TouchableOpacity>
       </View>

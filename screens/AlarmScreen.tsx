@@ -11,12 +11,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { startAlarmSound, stopAlarmSound, ensureAlarmSoundPlaying } from '../constants/alarm';
-import { loadScanObject, saveAlarmChallengeActive, loadAlarmChallengeActive, clearAlarmTriggerTimestamp } from '../constants/storage';
+import { loadScanObject, saveAlarmChallengeActive, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, clearAlarmTriggerTimestamp } from '../constants/storage';
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
+const OPENAI_API_KEY_HINT = OPENAI_API_KEY ? `${OPENAI_API_KEY.slice(0, 8)}...${OPENAI_API_KEY.slice(-4)}` : 'n/a';
 
 const OBJECT_PROMPT: Record<string, string> = {
   wc: 'Is there a toilet/WC visible anywhere in this photo? Answer only YES or NO.',
@@ -24,15 +26,16 @@ const OBJECT_PROMPT: Record<string, string> = {
   wasbak: 'Is there a sink or washbasin visible anywhere in this photo? Answer only YES or NO.',
 };
 
-const OBJECT_DUTCH: Record<string, string> = {
-  wc: 'WC',
-  douche: 'douche',
-  wasbak: 'wasbak',
+const OBJECT_LABEL_KEYS: Record<string, string> = {
+  wc: 'alarm.object.wc',
+  douche: 'alarm.object.douche',
+  wasbak: 'alarm.object.wasbak',
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Alarm'>;
 
 export default function AlarmScreen({ navigation }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [showCamera, setShowCamera] = useState(false);
@@ -43,10 +46,32 @@ export default function AlarmScreen({ navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
 
   useEffect(() => {
-    console.log('[AlarmScreen] mount — alarmChallengeActive: true, audio starten');
-    saveAlarmChallengeActive(true);
-    startAlarmSound();
-    loadScanObject().then(setScanChoice);
+    (async () => {
+      const challengeActive = await loadAlarmChallengeActive();
+      const triggerTs = await loadAlarmTriggerTimestamp();
+      const elapsed = triggerTs !== null ? Date.now() / 1000 - triggerTs : null;
+      console.log('[AlarmScreen] mount — challengeActive:', challengeActive, 'triggerTs:', triggerTs, 'elapsed:', elapsed !== null ? Math.round(elapsed) : null);
+
+      const validFromTrigger = triggerTs !== null && elapsed !== null && elapsed >= 0 && elapsed < 3600;
+      if (!challengeActive && !validFromTrigger) {
+        console.warn('[AlarmScreen] inconsistent alarm state — redirecting to Home', { challengeActive, triggerTs, elapsed });
+        await saveAlarmChallengeActive(false);
+        await clearAlarmTriggerTimestamp();
+        stopAlarmSound();
+        navigation.reset({ index: 0, routes: [{ name: 'Home' }] });
+        return;
+      }
+
+      if (!challengeActive && validFromTrigger) {
+        console.log('[AlarmScreen] restoring challenge from trigger timestamp');
+        await saveAlarmChallengeActive(true);
+      }
+
+      console.log('[AlarmScreen] mount — alarmChallengeActive: true, audio starten');
+      await saveAlarmChallengeActive(true);
+      startAlarmSound();
+      loadScanObject().then(setScanChoice);
+    })();
 
     const appStateSubscription = AppState.addEventListener('change', async (nextState) => {
       if (nextState === 'active') {
@@ -84,7 +109,18 @@ export default function AlarmScreen({ navigation }: Props) {
     setChecking(true);
     setScanError(null);
 
-    const objectNl = OBJECT_DUTCH[scanChoice] ?? scanChoice;
+    const keyPresent = !!OPENAI_API_KEY;
+    console.log('[OpenAI] key present:', keyPresent, 'key hint:', OPENAI_API_KEY_HINT);
+    if (!keyPresent || OPENAI_API_KEY.length < 20) {
+      const errorText = t('alarm.openaiKeyMissing');
+      console.error('[OpenAI] invalid key:', errorText);
+      setChecking(false);
+      setScanError(errorText);
+      setShowCamera(false);
+      return;
+    }
+
+    const objectLabel = t(OBJECT_LABEL_KEYS[scanChoice] ?? scanChoice);
     const prompt = OBJECT_PROMPT[scanChoice] ?? `Is there a ${scanChoice} visible anywhere in this photo? Answer only YES or NO.`;
 
     try {
@@ -160,7 +196,7 @@ export default function AlarmScreen({ navigation }: Props) {
         navigation.navigate('Routine');
       } else {
         setFailCount(newFailCount);
-        setScanError(`Richt de camera op de ${objectNl} en probeer opnieuw`);
+        setScanError(t('alarm.tryAgainScan', { object: objectLabel }));
         setShowCamera(true);
       }
     } catch (err) {
@@ -175,7 +211,7 @@ export default function AlarmScreen({ navigation }: Props) {
         navigation.navigate('Routine');
       } else {
         setFailCount(newFailCount);
-        setScanError(`Netwerkfout: ${errMsg}`);
+        setScanError(t('alarm.networkError', { message: errMsg }));
         setShowCamera(true);
       }
     } finally {
@@ -187,7 +223,7 @@ export default function AlarmScreen({ navigation }: Props) {
     return (
       <View style={styles.checkingContainer}>
         <ActivityIndicator size="large" color={Colors.goldAccent} />
-        <Text style={styles.checkingText}>Foto wordt gecontroleerd...</Text>
+        <Text style={styles.checkingText}>{t('alarm.checking')}</Text>
       </View>
     );
   }
@@ -198,7 +234,7 @@ export default function AlarmScreen({ navigation }: Props) {
         <CameraView ref={cameraRef} style={styles.camera} facing="back" />
         <View style={[styles.cameraBottom, { paddingBottom: insets.bottom + 16 }]}>
           {scanError && <Text style={styles.scanErrorText}>{scanError}</Text>}
-          <Text style={styles.cameraHint}>Maak een foto om door te gaan</Text>
+          <Text style={styles.cameraHint}>{t('alarm.cameraHint')}</Text>
           <TouchableOpacity style={styles.shutterButton} activeOpacity={0.8} onPress={handleTakePhoto}>
             <View style={styles.shutterInner} />
           </TouchableOpacity>
@@ -212,7 +248,7 @@ export default function AlarmScreen({ navigation }: Props) {
       {/* Bovenaan */}
       <View style={styles.top}>
         <Text style={styles.label}>FAJR</Text>
-<Text style={styles.subtitle}>Tijd om op te staan</Text>
+        <Text style={styles.subtitle}>{t('alarm.title')}</Text>
       </View>
 
       {/* Scan gebied */}
@@ -222,25 +258,25 @@ export default function AlarmScreen({ navigation }: Props) {
           <View style={[styles.corner, styles.cornerTR]} />
           <View style={[styles.corner, styles.cornerBL]} />
           <View style={[styles.corner, styles.cornerBR]} />
-          <Text style={styles.scanText}>Richt camera op object</Text>
+          <Text style={styles.scanText}>{t('alarm.scanInstruction')}</Text>
         </View>
 
         {scanChoice ? (
           <Text style={styles.scanPreviewLabel}>
-            Ga naar je {OBJECT_DUTCH[scanChoice] ?? scanChoice} en maak een foto
+            {t('alarm.scanPreview', { object: t(OBJECT_LABEL_KEYS[scanChoice] ?? scanChoice) })}
           </Text>
         ) : (
-          <Text style={styles.scanWarning}>⚠ Stel eerst een scan object in</Text>
+          <Text style={styles.scanWarning}>{t('alarm.scanWarning')}</Text>
         )}
       </View>
 
       {/* Onderaan */}
       <View style={styles.bottom}>
-        <Text style={styles.persistenceWarning}>{"⚠️ Sluit de app niet.\nJe alarm stopt pas nadat je een foto maakt."}</Text>
+        <Text style={styles.persistenceWarning}>{t('alarm.persistenceWarning')}</Text>
         <TouchableOpacity style={styles.button} activeOpacity={0.8} onPress={handleCameraOpen}>
-          <Text style={styles.buttonText}>Camera openen</Text>
+          <Text style={styles.buttonText}>{t('alarm.openCamera')}</Text>
         </TouchableOpacity>
-        <Text style={styles.disclaimer}>Geen galerij-upload toegestaan</Text>
+        <Text style={styles.disclaimer}>{t('alarm.noGallery')}</Text>
       </View>
     </View>
   );

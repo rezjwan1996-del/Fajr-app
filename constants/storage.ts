@@ -65,6 +65,17 @@ export async function loadAlarmChallengeActive(): Promise<boolean> {
   return value === 'true';
 }
 
+const ALARM_ENABLED_KEY = 'fajr_alarm_enabled';
+
+export async function saveAlarmEnabled(enabled: boolean): Promise<void> {
+  await AsyncStorage.setItem(ALARM_ENABLED_KEY, enabled ? 'true' : 'false');
+}
+
+export async function loadAlarmEnabled(): Promise<boolean> {
+  const value = await AsyncStorage.getItem(ALARM_ENABLED_KEY);
+  return value === null ? true : value === 'true';
+}
+
 const ALARM_TRIGGER_TS_KEY = 'alarm_trigger_timestamp';
 
 export async function saveAlarmTriggerTimestamp(unixSeconds: number): Promise<void> {
@@ -90,4 +101,17 @@ export async function loadScanObject(): Promise<'wc' | 'douche' | 'wasbak' | nul
   const value = await AsyncStorage.getItem(SCAN_OBJECT_KEY);
   if (value === 'wc' || value === 'douche' || value === 'wasbak') return value;
   return null;
+}
+
+const LANGUAGE_KEY = 'app_language';
+
+export async function saveLanguage(language: string): Promise<void> {
+  await AsyncStorage.setItem(LANGUAGE_KEY, language);
+  console.log('[Storage] language saved:', language);
+}
+
+export async function loadLanguage(): Promise<string | null> {
+  const value = await AsyncStorage.getItem(LANGUAGE_KEY);
+  console.log('[Storage] language loaded:', value ?? 'not set (will use default)');
+  return value;
 }

@@ -7,9 +7,11 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
 import { configureAudioSession, startAlarmSound } from './constants/alarm';
-import { loadOnboardingComplete, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, saveAlarmChallengeActive } from './constants/storage';
+import { loadOnboardingComplete, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, saveAlarmChallengeActive, clearAlarmTriggerTimestamp } from './constants/storage';
 import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
+import './lib/supabase';
+import './lib/i18n';
 import OnboardingScreen from './screens/OnboardingScreen';
 import HomeScreen from './screens/HomeScreen';
 import AlarmScreen from './screens/AlarmScreen';
@@ -74,8 +76,24 @@ export default function App() {
 
       // Als app geforceerd herstart werd tijdens actieve scan challenge
       const challengeActive = await loadAlarmChallengeActive();
-      console.log('[App] startup — challengeActive:', challengeActive);
+      const triggerTs = await loadAlarmTriggerTimestamp();
+      console.log('[App] startup — challengeActive:', challengeActive, 'triggerTs:', triggerTs);
+
       if (challengeActive) {
+        if (triggerTs !== null) {
+          const elapsed = Date.now() / 1000 - triggerTs;
+          console.log('[App] startup — challengeActive with triggerTs elapsed:', Math.round(elapsed), 's');
+          if (elapsed >= 3600) {
+            console.log('[App] stale challenge state detected — clearing and going Home');
+            await saveAlarmChallengeActive(false);
+            await clearAlarmTriggerTimestamp();
+            const done = await loadOnboardingComplete();
+            setInitialRoute(done ? 'Home' : 'Onboarding');
+            setIsLoading(false);
+            return;
+          }
+        }
+
         console.log('[Challenge] persistentie: hervat scan scherm na herstart');
         setInitialRoute('Alarm');
         setIsLoading(false);
@@ -83,7 +101,6 @@ export default function App() {
       }
 
       // Banner tap: alarm tijd verstreken maar challenge nog niet gestart
-      const triggerTs = await loadAlarmTriggerTimestamp();
       if (triggerTs !== null) {
         const elapsed = Date.now() / 1000 - triggerTs;
         console.log('[App] startup — triggerTs:', triggerTs, 'elapsed:', Math.round(elapsed), 's');
@@ -142,14 +159,24 @@ export default function App() {
       }
 
       const challengeActive = await loadAlarmChallengeActive();
-      console.log('[App] foreground — challengeActive:', challengeActive);
+      const triggerTs = await loadAlarmTriggerTimestamp();
+      console.log('[App] foreground — challengeActive:', challengeActive, 'triggerTs:', triggerTs);
       if (challengeActive) {
+        if (triggerTs !== null) {
+          const elapsed = Date.now() / 1000 - triggerTs;
+          console.log('[App] foreground — challengeActive with triggerTs elapsed:', Math.round(elapsed), 's');
+          if (elapsed >= 3600) {
+            console.log('[App] foreground stale alarm state detected — clearing state and staying Home');
+            await saveAlarmChallengeActive(false);
+            await clearAlarmTriggerTimestamp();
+            return;
+          }
+        }
         navigationRef.current?.navigate('Alarm');
         return;
       }
 
       // Banner tap: alarm tijd verstreken maar challenge nog niet gestart
-      const triggerTs = await loadAlarmTriggerTimestamp();
       if (triggerTs !== null) {
         const elapsed = Date.now() / 1000 - triggerTs;
         console.log('[App] foreground — triggerTs elapsed:', Math.round(elapsed), 's');

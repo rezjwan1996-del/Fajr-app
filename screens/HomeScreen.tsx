@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { alarmKitIsAvailable, alarmKitScheduleAlarm } from '../src/utils/AlarmKitNative';
+import { alarmKitIsAvailable, alarmKitScheduleAlarm, alarmKitCancelAlarm } from '../src/utils/AlarmKitNative';
 import {
   Alert,
   View,
@@ -10,18 +10,30 @@ import {
   ScrollView,
   Linking,
   Modal,
+  Switch,
 } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
-import { saveFajrTime, loadFajrTime, StreakData, saveAlarmTriggerTimestamp } from '../constants/storage';
-import { requestPermissions, scheduleFajrAlarm } from '../constants/notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  saveFajrTime,
+  loadFajrTime,
+  StreakData,
+  saveAlarmTriggerTimestamp,
+  loadAlarmEnabled,
+  saveAlarmEnabled,
+  clearAlarmTriggerTimestamp,
+} from '../constants/storage';
+import { requestPermissions, scheduleFajrAlarm, cancelFajrAlarm } from '../constants/notifications';
 import * as Notifications from 'expo-notifications';
 import { useDailyVerse } from '../constants/useDailyVerse';
 import { getStreakData, getWeekDays, WEEK_LABELS } from '../constants/streak';
+import LanguageSelector from '../components/LanguageSelector';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
@@ -30,6 +42,7 @@ function pad(n: number) {
 }
 
 export default function HomeScreen({ navigation }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { verse, loading: verseLoading } = useDailyVerse();
   const [streakData, setStreakData] = useState<StreakData>({
@@ -46,6 +59,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [showPicker, setShowPicker] = useState(false);
   const [tempDate, setTempDate] = useState<Date>(fajrDate);
   const [alarmConfirmed, setAlarmConfirmed] = useState(false);
+  const [alarmEnabled, setAlarmEnabled] = useState(true);
 
   useEffect(() => {
     requestPermissions();
@@ -54,6 +68,7 @@ export default function HomeScreen({ navigation }: Props) {
       d.setHours(hour, minute, 0, 0);
       setFajrDate(d);
     });
+    loadAlarmEnabled().then(setAlarmEnabled);
   }, []);
 
   useFocusEffect(
@@ -66,13 +81,19 @@ export default function HomeScreen({ navigation }: Props) {
     if (selected) setTempDate(selected);
   }
 
-  async function confirmTime() {
-    setFajrDate(tempDate);
-    setShowPicker(false);
-    const hour = tempDate.getHours();
-    const minute = tempDate.getMinutes();
-    await saveFajrTime(hour, minute);
+  async function cancelScheduledAlarm() {
+    const useAlarmKit = await alarmKitIsAvailable();
+    if (useAlarmKit) {
+      const success = await alarmKitCancelAlarm();
+      console.log('[Home] AlarmKit cancel alarm:', success);
+    } else {
+      await cancelFajrAlarm();
+      console.log('[Home] cancelFajrAlarm called');
+    }
+    await clearAlarmTriggerTimestamp();
+  }
 
+  async function scheduleAlarmForTime(hour: number, minute: number) {
     const useAlarmKit = await alarmKitIsAvailable();
 
     if (useAlarmKit) {
@@ -84,13 +105,44 @@ export default function HomeScreen({ navigation }: Props) {
       await saveAlarmTriggerTimestamp(timestamp);
       const success = await alarmKitScheduleAlarm(timestamp, 'Fajr');
       console.log('[Home] AlarmKit alarm gepland, timestamp:', timestamp, 'success:', success);
-      Alert.alert(success ? 'AlarmKit alarm gepland' : 'AlarmKit planning mislukt');
-    } else {
-      await scheduleFajrAlarm(hour, minute);
-      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-      console.log('Scheduled notifications:', JSON.stringify(scheduled));
-      Alert.alert('Scheduled', JSON.stringify(scheduled.length) + ' notificaties');
+      Alert.alert(success ? t('home.alarmScheduled') : t('home.alarmScheduleFailed'));
+      return;
     }
+
+    await scheduleFajrAlarm(hour, minute);
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    console.log('Scheduled notifications:', JSON.stringify(scheduled));
+    Alert.alert(t('home.scheduledTitle'), t('home.scheduledNotifications', { count: scheduled.length }));
+  }
+
+  async function handleAlarmEnabledChange(enabled: boolean) {
+    setAlarmEnabled(enabled);
+    await saveAlarmEnabled(enabled);
+    if (enabled) {
+      const { hour, minute } = await loadFajrTime();
+      await scheduleAlarmForTime(hour, minute);
+      console.log('[Home] alarm enabled');
+    } else {
+      await cancelScheduledAlarm();
+      console.log('[Home] alarm disabled');
+    }
+  }
+
+  async function confirmTime() {
+    setFajrDate(tempDate);
+    setShowPicker(false);
+    const hour = tempDate.getHours();
+    const minute = tempDate.getMinutes();
+    await saveFajrTime(hour, minute);
+
+    // Tijd aanpassen betekent altijd: alarm moet aan staan
+    if (!alarmEnabled) {
+      setAlarmEnabled(true);
+      await saveAlarmEnabled(true);
+      console.log('[Home] Alarm enabled by time adjustment');
+    }
+
+    await scheduleAlarmForTime(hour, minute);
 
     setAlarmConfirmed(true);
     setTimeout(() => setAlarmConfirmed(false), 3000);
@@ -105,54 +157,82 @@ export default function HomeScreen({ navigation }: Props) {
 
   return (
     <ScrollView style={styles.safeArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      {/* DEV ONLY */}
+      {__DEV__ && (
+        <TouchableOpacity
+          style={styles.devResetBanner}
+          onPress={async () => {
+            await AsyncStorage.multiRemove(['onboarding_complete', 'affiliate_ref']);
+            console.log('DEV RESET: onboarding_complete and affiliate_ref removed');
+            Alert.alert('Reset gedaan', 'Sluit de app volledig af en open opnieuw.');
+          }}
+        >
+          <Text style={styles.devResetBannerText}>⚠ DEV: Reset onboarding</Text>
+        </TouchableOpacity>
+      )}
+
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 24 }]}>
-        <Text style={styles.headerGreeting}>As-salamu alaykum</Text>
+      <View style={[styles.header, { paddingTop: insets.top + 24 }]}> 
+        <View style={styles.headerTopRow}>
+          <LanguageSelector style={styles.languageSelector} compact />
+        </View>
+        <Text style={styles.headerGreeting}>{t('home.greeting')}</Text>
         <Text style={styles.headerTime}>{timeLabel}</Text>
-        <Text style={styles.headerSub}>Fajr — morgen vroeg</Text>
+        <Text style={styles.headerSub}>{t('home.subTitle')}</Text>
       </View>
 
       <View style={[styles.body, styles.bodyContent]}>
         {/* Kaart 1 — Fajr wekker */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardLabel}>FAJR WEKKER</Text>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>actief</Text>
+            <Text style={styles.cardLabel}>{t('home.alarmCard')}</Text>
+            <View style={[styles.badge, !alarmEnabled && styles.badgeDisabled]}>
+              <Text style={styles.badgeText}>{alarmEnabled ? t('home.active') : t('home.disabled')}</Text>
             </View>
           </View>
 
           <Text style={styles.alarmTime}>{timeLabel}</Text>
-          <Text style={styles.alarmSub}>Foto scan ingesteld</Text>
+          <Text style={styles.alarmSub}>{t('home.scanConfigured')}</Text>
 
-          <TouchableOpacity style={styles.button} activeOpacity={0.8} onPress={() => { setTempDate(fajrDate); setShowPicker(true); }}>
-            <Text style={styles.buttonText}>Tijd aanpassen</Text>
-          </TouchableOpacity>
+          <View style={styles.actionRow}>
+            <TouchableOpacity style={[styles.button, { flex: 1 }]} activeOpacity={0.8} onPress={() => { setTempDate(fajrDate); setShowPicker(true); }}>
+              <Text style={styles.buttonText}>{t('home.adjustTime')}</Text>
+            </TouchableOpacity>
+            <View style={styles.switchWrapper}>
+              <Switch
+                value={alarmEnabled}
+                onValueChange={handleAlarmEnabledChange}
+                trackColor={{ false: '#767577', true: Colors.goldAccent }}
+                thumbColor={alarmEnabled ? '#ffffff' : '#f4f3f4'}
+                ios_backgroundColor="#3e3e3e"
+              />
+            </View>
+          </View>
 
           {alarmConfirmed && (
-            <Text style={styles.alarmConfirmed}>✓ Alarm ingesteld voor {timeLabel}</Text>
+            <Text style={styles.alarmConfirmed}>{t('home.alarmConfirmed', { time: timeLabel })}</Text>
           )}
         </View>
 
         {/* Links onder Fajr wekker kaart */}
         <View style={styles.linksRow}>
           <TouchableOpacity onPress={() => navigation.navigate('SoundPicker')}>
-            <Text style={styles.soundLinkText}>Wijzig weksignaal</Text>
+            <Text style={styles.soundLinkText}>{t('home.changeSound')}</Text>
           </TouchableOpacity>
           <Text style={styles.linkDivider}>·</Text>
           <TouchableOpacity onPress={() => navigation.navigate('SetupScan')}>
-            <Text style={styles.soundLinkText}>Wijzig scan object</Text>
+            <Text style={styles.soundLinkText}>{t('home.changeScanObject')}</Text>
           </TouchableOpacity>
           <Text style={styles.linkDivider}>·</Text>
           <TouchableOpacity onPress={() => Linking.openURL('https://docs.google.com/forms/d/e/1FAIpQLSfmNK6xfoET8Bg66rl0LGQU_ICqsXRXSiVjzYbCBSWrVKGoEA/viewform?usp=publish-editor')}>
-            <Text style={styles.soundLinkText}>Feedback geven</Text>
+            <Text style={styles.soundLinkText}>{t('home.giveFeedback')}</Text>
           </TouchableOpacity>
         </View>
 
         <Modal visible={showPicker} transparent animationType="slide" onRequestClose={cancelPicker}>
           <View style={styles.modalOverlay}>
             <View style={styles.modalSheet}>
-              <Text style={styles.modalTitle}>Stel je Fajr tijd in</Text>
+              <Text style={styles.modalTitle}>{t('home.setFajrTime')}</Text>
               <DateTimePicker
                 value={tempDate}
                 mode="time"
@@ -164,10 +244,10 @@ export default function HomeScreen({ navigation }: Props) {
               />
               <View style={styles.modalButtons}>
                 <TouchableOpacity style={styles.modalCancelButton} onPress={cancelPicker}>
-                  <Text style={styles.modalCancelText}>Annuleer</Text>
+                  <Text style={styles.modalCancelText}>{t('home.cancel')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.modalConfirmButton} onPress={confirmTime}>
-                  <Text style={styles.modalConfirmText}>Bevestig</Text>
+                  <Text style={styles.modalConfirmText}>{t('home.confirm')}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -177,7 +257,7 @@ export default function HomeScreen({ navigation }: Props) {
         {/* Kaart 2 — Streak */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardLabel}>STREAK</Text>
+            <Text style={styles.cardLabel}>{t('home.streakCard')}</Text>
             {streakData.currentStreak > 0 && (
               <Text style={styles.mashaAllah}>MashaAllah ✦</Text>
             )}
@@ -213,19 +293,21 @@ export default function HomeScreen({ navigation }: Props) {
           </View>
 
           <Text style={styles.streakCount}>
-            {streakData.currentStreak === 1 ? '1 dag op rij' : `${streakData.currentStreak} dagen op rij`}
+            {streakData.currentStreak === 1
+              ? t('home.streakCountOne')
+              : t('home.streakCountMany', { count: streakData.currentStreak })}
           </Text>
-          <Text style={styles.streakGoal}>Doel: 30 dagen</Text>
+          <Text style={styles.streakGoal}>{t('home.goalDays', { days: 30 })}</Text>
         </View>
 
         {/* Kaart 3 — Vers van de dag */}
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Text style={styles.cardLabel}>VERS VAN DE DAG</Text>
+            <Text style={styles.cardLabel}>{t('home.verseOfTheDay')}</Text>
           </View>
 
           {verseLoading ? (
-            <Text style={styles.loadingText}>Laden...</Text>
+            <Text style={styles.loadingText}>{t('home.loading')}</Text>
           ) : (
             <>
               <Text style={styles.arabicText}>{verse?.arabicText}</Text>
@@ -237,6 +319,19 @@ export default function HomeScreen({ navigation }: Props) {
           )}
         </View>
 
+        {/* DEV ONLY — verwijder voor productie als je wil */}
+        {__DEV__ && (
+          <TouchableOpacity
+            style={styles.devResetButton}
+            onPress={async () => {
+              await AsyncStorage.multiRemove(['onboarding_complete', 'affiliate_ref']);
+              console.log('[DEV] Reset: onboarding_complete en affiliate_ref verwijderd');
+              Alert.alert('Dev reset', 'Onboarding en affiliate_ref gewist. Herstart de app.');
+            }}
+          >
+            <Text style={styles.devResetText}>DEV: Reset onboarding</Text>
+          </TouchableOpacity>
+        )}
 
       </View>
 
@@ -257,8 +352,15 @@ const styles = StyleSheet.create({
   header: {
     backgroundColor: Colors.primaryDark,
     alignItems: 'center',
-    paddingBottom: 32,
+    paddingBottom: 24,
     paddingHorizontal: 24,
+  },
+  headerTopRow: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   headerGreeting: {
     fontSize: 13,
@@ -277,6 +379,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#8e8e93',
     letterSpacing: 0.2,
+  },
+
+  // Language Selector
+  languageSelector: {
+    alignSelf: 'flex-start',
   },
 
   // Body
@@ -319,6 +426,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
+  badgeDisabled: {
+    backgroundColor: '#3a3a3c',
+  },
   badgeText: {
     fontSize: 11,
     fontWeight: '600',
@@ -338,6 +448,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#8e8e93',
     marginBottom: 18,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  switchWrapper: {
+    marginLeft: 12,
   },
   button: {
     backgroundColor: Colors.primaryDark,
@@ -520,5 +639,24 @@ const styles = StyleSheet.create({
   linkDivider: {
     fontSize: 13,
     color: '#8e8e93',
+  },
+  devResetButton: {
+    marginTop: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  devResetText: {
+    fontSize: 12,
+    color: '#ff453a',
+  },
+  devResetBanner: {
+    backgroundColor: '#ff453a',
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  devResetBannerText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

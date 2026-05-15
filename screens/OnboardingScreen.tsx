@@ -6,12 +6,19 @@ import {
   TouchableOpacity,
   ScrollView,
   useWindowDimensions,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  Keyboard,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { saveOnboardingComplete } from '../constants/storage';
+import LanguageSelector from '../components/LanguageSelector';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Onboarding'>;
 
@@ -19,6 +26,7 @@ const PAGES = [
   { key: 'intro' },
   { key: 'scan' },
   { key: 'habit' },
+  { key: 'referral' },
 ];
 
 export default function OnboardingScreen({ navigation }: Props) {
@@ -26,6 +34,10 @@ export default function OnboardingScreen({ navigation }: Props) {
   const { width } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
   const [currentPage, setCurrentPage] = useState(0);
+  const [referralCode, setReferralCode] = useState('');
+  const { t } = useTranslation();
+
+  console.log('[Onboarding] render — PAGES.length:', PAGES.length, 'currentPage:', currentPage);
 
   function goNext() {
     if (currentPage < PAGES.length - 1) {
@@ -36,6 +48,12 @@ export default function OnboardingScreen({ navigation }: Props) {
   }
 
   async function handleStart() {
+    Keyboard.dismiss();
+    const code = referralCode.trim().toLowerCase();
+    if (code) {
+      await AsyncStorage.setItem('affiliate_ref', code);
+      console.log('Saved affiliate_ref:', code);
+    }
     await saveOnboardingComplete();
     navigation.replace('Subscription');
   }
@@ -43,22 +61,29 @@ export default function OnboardingScreen({ navigation }: Props) {
   const isLast = currentPage === PAGES.length - 1;
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingBottom: insets.bottom }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <ScrollView
         ref={scrollRef}
         horizontal
         pagingEnabled
         scrollEnabled={false}
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         style={styles.scroll}
       >
         {/* Pagina 1 — Intro */}
         <View style={[styles.page, { width }]}>
           <View style={[styles.darkPage, { paddingTop: insets.top + 40 }]}>
             <Text style={styles.moonIcon}>☽</Text>
-            <Text style={styles.introGreeting}>As-salamu alaykum</Text>
-            <Text style={styles.introTitle}>Fajr</Text>
-            <Text style={styles.introSub}>De wekker die je niet laat terugslapen</Text>
+            <Text style={styles.introGreeting}>{t('onboarding.greeting')}</Text>
+            <Text style={styles.introTitle}>{t('onboarding.appName')}</Text>
+            <Text style={styles.introSub}>{t('onboarding.tagline')}</Text>
+            <View style={styles.languageSelectorContainer}>
+              <LanguageSelector />
+            </View>
           </View>
         </View>
 
@@ -66,9 +91,9 @@ export default function OnboardingScreen({ navigation }: Props) {
         <View style={[styles.page, { width }]}>
           <View style={[styles.lightPage, { paddingTop: insets.top + 40 }]}>
             <Text style={styles.pageEmoji}>📸</Text>
-            <Text style={styles.pageTitle}>Scan een object</Text>
+            <Text style={styles.pageTitle}>{t('onboarding.scanTitle')}</Text>
             <Text style={styles.pageSub}>
-              Maak een foto van een object in je huis om het alarm te stoppen. Geen snooze mogelijk.
+              {t('onboarding.scanDesc')}
             </Text>
           </View>
         </View>
@@ -77,10 +102,33 @@ export default function OnboardingScreen({ navigation }: Props) {
         <View style={[styles.page, { width }]}>
           <View style={[styles.lightPage, { paddingTop: insets.top + 40 }]}>
             <Text style={styles.pageEmoji}>🤲</Text>
-            <Text style={styles.pageTitle}>Bouw een gewoonte</Text>
+            <Text style={styles.pageTitle}>{t('onboarding.habitTitle')}</Text>
             <Text style={styles.pageSub}>
-              Volg je routine stap voor stap en bouw een streak op. Elke ochtend een vers van Ibn Kathir.
+              {t('onboarding.habitDesc')}
             </Text>
+          </View>
+        </View>
+
+        {/* Pagina 4 — Referral code */}
+        <View style={[styles.page, { width }]}>
+          <View style={[styles.lightPage, { paddingTop: insets.top + 40 }]}>
+            <Text style={styles.pageEmoji}>🤝</Text>
+            <Text style={styles.pageTitle}>{t('onboarding.referralTitle')}</Text>
+            <Text style={styles.pageSub}>
+              {t('onboarding.referralDesc')}
+            </Text>
+            <TextInput
+              style={styles.referralInput}
+              value={referralCode}
+              onChangeText={setReferralCode}
+              placeholder={t('onboarding.referralPlaceholder')}
+              placeholderTextColor="#8e8e93"
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              onSubmitEditing={Keyboard.dismiss}
+            />
+            <Text style={styles.referralOptional}>{t('onboarding.referralOptional')}</Text>
           </View>
         </View>
       </ScrollView>
@@ -99,10 +147,10 @@ export default function OnboardingScreen({ navigation }: Props) {
           activeOpacity={0.8}
           onPress={isLast ? handleStart : goNext}
         >
-          <Text style={styles.buttonText}>{isLast ? 'Beginnen' : 'Volgende'}</Text>
+          <Text style={styles.buttonText}>{isLast ? t('onboarding.begin') : t('common.next')}</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -151,6 +199,12 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
 
+  // Language selector on first slide
+  languageSelectorContainer: {
+    marginTop: 48,
+    paddingHorizontal: 16,
+  },
+
   // Pagina 2 & 3 — licht
   lightPage: {
     flex: 1,
@@ -182,6 +236,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
     marginTop: 20,
+  },
+  referralInput: {
+    marginTop: 28,
+    width: '100%',
+    borderWidth: 1,
+    borderColor: '#d1d1d6',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 16,
+    color: '#1c1c1e',
+    backgroundColor: '#f2f2f7',
+  },
+  referralOptional: {
+    marginTop: 10,
+    fontSize: 13,
+    color: '#8e8e93',
+    textAlign: 'center',
   },
 
   // Dots

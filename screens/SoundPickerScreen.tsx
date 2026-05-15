@@ -9,6 +9,7 @@ import {
 import { Audio } from 'expo-av';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import {
@@ -25,6 +26,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'SoundPicker'>;
 
 export default function SoundPickerScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<SoundKey>('alarm1');
   const previewRef = useRef<Audio.Sound | null>(null);
 
@@ -85,10 +87,10 @@ export default function SoundPickerScreen({ navigation, route }: Props) {
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 16 }]}>
         <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Terug</Text>
+          <Text style={styles.backText}>{t('soundPicker.back')}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerLabel}>WEKSIGNAAL</Text>
-        <Text style={styles.headerTitle}>Kies je weksignaal</Text>
+        <Text style={styles.headerLabel}>{t('soundPicker.label')}</Text>
+        <Text style={styles.headerTitle}>{t('soundPicker.title')}</Text>
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
@@ -109,9 +111,9 @@ export default function SoundPickerScreen({ navigation, route }: Props) {
                   styles.cardLabel,
                   selected === option.key && styles.cardLabelSelected,
                 ]}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </Text>
-                <Text style={styles.cardDescription}>{option.description}</Text>
+                <Text style={styles.cardDescription}>{t(option.descriptionKey)}</Text>
               </View>
             </View>
 
@@ -137,7 +139,7 @@ export default function SoundPickerScreen({ navigation, route }: Props) {
       {/* Onderaan */}
       <View style={styles.bottom}>
         <TouchableOpacity style={styles.saveButton} activeOpacity={0.8} onPress={handleSave}>
-          <Text style={styles.saveButtonText}>Opslaan</Text>
+          <Text style={styles.saveButtonText}>{t('soundPicker.save')}</Text>
         </TouchableOpacity>
       </View>
     </View>

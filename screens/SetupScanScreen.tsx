@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { stopAlarmSound } from '../constants/alarm';
@@ -14,17 +15,18 @@ import { saveScanObject } from '../constants/storage';
 
 type ScanChoice = 'wc' | 'douche' | 'wasbak';
 
-const CHOICES: { key: ScanChoice; emoji: string; label: string }[] = [
-  { key: 'wc', emoji: '🚽', label: 'WC' },
-  { key: 'douche', emoji: '🚿', label: 'Douche' },
-  { key: 'wasbak', emoji: '🚰', label: 'Wasbak' },
-];
-
 type Props = NativeStackScreenProps<RootStackParamList, 'SetupScan'>;
 
 export default function SetupScanScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [selected, setSelected] = useState<ScanChoice | null>(null);
+
+  const CHOICES: { key: ScanChoice; emoji: string; labelKey: string }[] = [
+    { key: 'wc', emoji: '🚽', labelKey: 'setupScan.wc' },
+    { key: 'douche', emoji: '🚿', labelKey: 'setupScan.douche' },
+    { key: 'wasbak', emoji: '🚰', labelKey: 'setupScan.wasbak' },
+  ];
 
   async function handleSave() {
     if (!selected) return;
@@ -36,17 +38,17 @@ export default function SetupScanScreen({ navigation }: Props) {
   return (
     <View style={[styles.container, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 }]}>
       <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-        <Text style={styles.backText}>← Terug</Text>
+        <Text style={styles.backText}>{t('setupScan.back')}</Text>
       </TouchableOpacity>
 
-      <Text style={styles.headerLabel}>SCAN OBJECT</Text>
-      <Text style={styles.headerTitle}>Kies je wek-object</Text>
+      <Text style={styles.headerLabel}>{t('setupScan.label')}</Text>
+      <Text style={styles.headerTitle}>{t('setupScan.title')}</Text>
       <Text style={styles.headerSub}>
-        Kies uit de volgende 3 objecten voor het maken van de foto
+        {t('setupScan.subtitle')}
       </Text>
 
       <View style={styles.choices}>
-        {CHOICES.map(({ key, emoji, label }) => (
+        {CHOICES.map(({ key, emoji, labelKey }) => (
           <TouchableOpacity
             key={key}
             style={[styles.choiceButton, selected === key && styles.choiceButtonSelected]}
@@ -55,7 +57,7 @@ export default function SetupScanScreen({ navigation }: Props) {
           >
             <Text style={styles.choiceEmoji}>{emoji}</Text>
             <Text style={[styles.choiceLabel, selected === key && styles.choiceLabelSelected]}>
-              {label}
+              {t(labelKey)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -67,7 +69,7 @@ export default function SetupScanScreen({ navigation }: Props) {
         onPress={handleSave}
         disabled={!selected}
       >
-        <Text style={styles.saveButtonText}>Opslaan</Text>
+        <Text style={styles.saveButtonText}>{t('setupScan.save')}</Text>
       </TouchableOpacity>
     </View>
   );

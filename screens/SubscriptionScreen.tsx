@@ -10,11 +10,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import Purchases, { PurchasesPackage } from 'react-native-purchases';
+import { useTranslation } from 'react-i18next';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Purchases, { PurchasesPackage, PURCHASES_ERROR_CODE } from 'react-native-purchases';
 import RevenueCatUI from 'react-native-purchases-ui';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
 import { ENTITLEMENT_ID, restorePurchases } from '../constants/purchases';
+import { supabase } from '../lib/supabase';
 import { useSubscription } from '../hooks/useSubscription';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Subscription'>;
@@ -24,14 +27,15 @@ const TERMS_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stde
 const PRIVACY_URL = 'https://docs.google.com/document/d/e/2PACX-1vT6-9r5Ysr_pCh0KfAzHWp96GS9YHzd-EvgXxjEX-oyTG2OT5XWVMsonOW8Z4O4CV60_yVBU9jHmY9_/pub';
 
 const BENEFITS = [
-  'Fajr wekker met foto scan',
-  'Begeleide ochtendroutine',
-  'Fajr streak bijhouding',
-  'Dagelijks Koranvers + Ibn Kathir tafseer',
+  'subscription.benefitPhotoScan',
+  'subscription.benefitRoutine',
+  'subscription.benefitStreak',
+  'subscription.benefitVerse',
 ];
 
 export default function SubscriptionScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const { isPremium, loading: loadingCustomer } = useSubscription();
 
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -64,9 +68,9 @@ export default function SubscriptionScreen({ navigation }: Props) {
         console.error('[Subscription]', msg);
         setLoadError(msg);
         Alert.alert(
-          'Producten niet beschikbaar',
-          'Er zijn geen abonnementen beschikbaar. Controleer je internetverbinding en probeer opnieuw.',
-          [{ text: 'Opnieuw', onPress: loadOfferings }, { text: 'OK' }]
+          t('subscription.notAvailable'),
+          t('subscription.errorNoOfferings'),
+          [{ text: t('subscription.retry'), onPress: loadOfferings }, { text: t('subscription.ok') }]
         );
         return;
       }
@@ -82,9 +86,9 @@ export default function SubscriptionScreen({ navigation }: Props) {
         console.error('[Subscription]', msg);
         setLoadError(msg);
         Alert.alert(
-          'Producten niet beschikbaar',
-          'Er zijn geen abonnementen gevonden. Probeer het opnieuw.',
-          [{ text: 'Opnieuw', onPress: loadOfferings }, { text: 'OK' }]
+          t('subscription.notAvailable'),
+          t('subscription.errorEmptyPackages'),
+          [{ text: t('subscription.retry'), onPress: loadOfferings }, { text: t('subscription.ok') }]
         );
         return;
       }
@@ -104,9 +108,9 @@ export default function SubscriptionScreen({ navigation }: Props) {
         console.error('[Subscription]', msg);
         setLoadError(msg);
         Alert.alert(
-          'Product niet gevonden',
-          `Het abonnement kon niet worden geladen.\n\nVerwacht: ${PRODUCT_ID}\nGevonden: ${foundIds || 'geen'}`,
-          [{ text: 'Opnieuw', onPress: loadOfferings }, { text: 'OK' }]
+          t('subscription.notFound'),
+          t('subscription.errorProduct', { expected: PRODUCT_ID, found: foundIds || t('subscription.noAvailableProduct') }),
+          [{ text: t('subscription.retry'), onPress: loadOfferings }, { text: t('subscription.ok') }]
         );
         return;
       }
@@ -119,42 +123,186 @@ export default function SubscriptionScreen({ navigation }: Props) {
       console.error('[Subscription] offerings laden mislukt — code:', code, 'message:', msg);
       setLoadError(msg);
       Alert.alert(
-        'Laden mislukt',
-        `Abonnementen konden niet worden geladen.\n\nFout: ${msg}`,
-        [{ text: 'Opnieuw', onPress: loadOfferings }, { text: 'OK' }]
+        t('subscription.loadFailed'),
+        t('subscription.purchaseError', { code: '', message: msg }),
+        [{ text: t('subscription.retry'), onPress: loadOfferings }, { text: t('subscription.ok') }]
       );
     } finally {
       setLoadingProducts(false);
     }
   }
 
+  async function grantAccessIfEntitlementActive(source: string): Promise<boolean> {
+    try {
+      const info = await Purchases.getCustomerInfo();
+      const activeKeys = Object.keys(info.entitlements.active);
+      console.log('[Subscription] getCustomerInfo (' + source + ') — actieve rechten:', activeKeys.join(', ') || 'geen');
+
+      const hasEntitlement = info.entitlements.active[ENTITLEMENT_ID] !== undefined;
+      console.log('[Subscription] entitlement "' + ENTITLEMENT_ID + '" actief:', hasEntitlement);
+
+      if (hasEntitlement) {
+        await logPurchaseSuccess();
+        navigation.navigate('SoundPicker', { fromOnboarding: true });
+        return true;
+      }
+      return false;
+    } catch (e: any) {
+      console.error('[Subscription] getCustomerInfo mislukt (' + source + '):', e?.message ?? e);
+      return false;
+    }
+  }
+
+  async function logPurchaseSuccess(): Promise<void> {
+    try {
+      const affiliateRef = await AsyncStorage.getItem('affiliate_ref');
+      const rcUserId = await Purchases.getAppUserID();
+      console.log('[Subscription] Purchase success');
+      console.log('[Subscription] affiliate_ref:', affiliateRef ?? 'geen');
+      console.log('[Subscription] RevenueCat user ID:', rcUserId ?? 'geen');
+
+      if (!affiliateRef) {
+        console.log('[Subscription] geen affiliate_ref aanwezig, sla geen affiliate subscription op');
+        return;
+      }
+      if (!rcUserId) {
+        console.log('[Subscription] geen RevenueCat user ID beschikbaar, sla geen affiliate subscription op');
+        return;
+      }
+
+      const { data: existing, error: fetchError } = await supabase
+        .from('affiliate_subscriptions')
+        .select('revenuecat_user_id')
+        .eq('revenuecat_user_id', rcUserId)
+        .limit(1)
+        .maybeSingle();
+
+      if (fetchError) {
+        throw fetchError;
+      }
+
+      if (existing) {
+        console.log('[Subscription] affiliate subscription bestaat al voor RevenueCat user ID:', rcUserId);
+        return;
+      }
+
+      const { error: insertError } = await supabase.from('affiliate_subscriptions').insert({
+        affiliate_ref: affiliateRef,
+        revenuecat_user_id: rcUserId,
+        subscription_status: 'active',
+      });
+
+      if (insertError) {
+        throw insertError;
+      }
+
+      console.log('[Subscription] affiliate subscription succesvol opgeslagen voor RevenueCat user ID:', rcUserId);
+    } catch (e: any) {
+      console.error('[Subscription] affiliate subscription insert error:', e?.message ?? e);
+    }
+  }
+
   async function handleSubscribe() {
     if (!monthlyPackage) {
-      Alert.alert('Niet beschikbaar', 'Product is nog niet geladen. Probeer de pagina te herladen.');
+      Alert.alert(t('subscription.notAvailable'), t('subscription.noProduct'));
       return;
     }
     if (purchaseInProgress) return;
 
-    console.log('[Subscription] aankoop starten voor:', monthlyPackage.product.identifier);
+    console.log('[Subscription] aankoop starten voor product:', monthlyPackage.product.identifier);
+    console.log('[Subscription] pakket identifier:', monthlyPackage.identifier);
     setPurchaseInProgress(true);
 
     try {
       const result = await Purchases.purchasePackage(monthlyPackage);
-      const activeIds = Object.keys(result.customerInfo.entitlements.active);
-      console.log('[Subscription] aankoop geslaagd. Actieve rechten:', activeIds.join(', '));
-      navigation.navigate('SoundPicker', { fromOnboarding: true });
-    } catch (error: any) {
-      if (error?.userCancelled === true) {
-        console.log('[Subscription] gebruiker heeft aankoop geannuleerd');
+
+      // Controleer entitlement in het directe purchase resultaat
+      const activeFromResult = Object.keys(result.customerInfo.entitlements.active);
+      console.log('[Subscription] purchasePackage geslaagd — actieve rechten in result:', activeFromResult.join(', ') || 'geen');
+      console.log('[Subscription] entitlement "' + ENTITLEMENT_ID + '" in result:', result.customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined);
+
+      const hasFromResult = result.customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined;
+
+      if (hasFromResult) {
+        console.log('[Subscription] toegang verleend via purchase result');
+        await logPurchaseSuccess();
+        navigation.navigate('SoundPicker', { fromOnboarding: true });
         return;
       }
-      const msg = error?.message ?? String(error);
-      const code = error?.code ?? 'onbekend';
+
+      // Sandbox kan entitlement soms vertraagd activeren — haal fresh customer info op
+      console.log('[Subscription] entitlement niet direct actief, fresh getCustomerInfo ophalen...');
+      const granted = await grantAccessIfEntitlementActive('na-purchase');
+      if (!granted) {
+        console.warn('[Subscription] entitlement nog niet actief na aankoop — toegang toch verlenen');
+        await logPurchaseSuccess();
+        // Aankoop is geslaagd bij StoreKit, geef toegang ook zonder actieve entitlement
+        navigation.navigate('SoundPicker', { fromOnboarding: true });
+      }
+    } catch (error: any) {
+      const code: string = error?.code ?? '';
+      const msg: string = error?.message ?? String(error);
+      console.log('[Subscription] catch — code:', code, 'message:', msg, 'userCancelled:', error?.userCancelled);
+
+      // Geannuleerd door gebruiker — geen fout tonen
+      if (
+        error?.userCancelled === true ||
+        code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR
+      ) {
+        console.log('[Subscription] aankoop geannuleerd door gebruiker');
+        return;
+      }
+
+      // Al geabonneerd (bestaand abonnement of receipt al in gebruik)
+      if (
+        code === PURCHASES_ERROR_CODE.PRODUCT_ALREADY_PURCHASED_ERROR ||
+        code === PURCHASES_ERROR_CODE.RECEIPT_ALREADY_IN_USE_ERROR
+      ) {
+        console.log('[Subscription] al geabonneerd (code ' + code + ') — entitlement controleren...');
+        const granted = await grantAccessIfEntitlementActive('already-purchased');
+        if (!granted) {
+          Alert.alert(
+            t('subscription.alreadySubscribed'),
+            t('subscription.alreadySubscribedMessage'),
+            [{ text: t('subscription.ok') }]
+          );
+        }
+        return;
+      }
+
+      // Betaling in behandeling (bijv. Ask to Buy) — geen fout, informatief bericht
+      if (code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) {
+        console.log('[Subscription] betaling in behandeling (Ask to Buy of andere goedkeuring)');
+        Alert.alert(
+          t('subscription.pendingPayment'),
+          t('subscription.pendingMessage'),
+          [{ text: t('subscription.ok') }]
+        );
+        return;
+      }
+
+      // Al in voortgang — negeer stil
+      if (code === PURCHASES_ERROR_CODE.OPERATION_ALREADY_IN_PROGRESS_ERROR) {
+        console.log('[Subscription] aankoop al in voortgang, negeren');
+        return;
+      }
+
+      // Sandbox gesimuleerde aankoop — behandel als succes
+      if (code === PURCHASES_ERROR_CODE.TEST_STORE_SIMULATED_PURCHASE_ERROR) {
+        console.log('[Subscription] sandbox gesimuleerde aankoop — als succes behandelen');
+        const granted = await grantAccessIfEntitlementActive('sandbox-simulated');
+        if (!granted) {
+          navigation.navigate('SoundPicker', { fromOnboarding: true });
+        }
+        return;
+      }
+
+      // Alle andere fouten — toon Alert met volledige details
       console.error('[Subscription] aankoop mislukt — code:', code, 'message:', msg);
       Alert.alert(
-        'Aankoop mislukt',
-        `De aankoop kon niet worden voltooid.\n\nFout (${code}): ${msg}`,
-        [{ text: 'OK' }]
+        t('subscription.purchaseFailed'),
+        t('subscription.purchaseError', { code: code || 'unknown', message: msg }),
+        [{ text: t('subscription.ok') }]
       );
     } finally {
       setPurchaseInProgress(false);
@@ -169,11 +317,11 @@ export default function SubscriptionScreen({ navigation }: Props) {
       if (active) {
         navigation.navigate('SoundPicker', { fromOnboarding: true });
       } else {
-        Alert.alert('Geen aankopen gevonden', 'Er zijn geen eerdere aankopen gevonden voor dit account.');
+        Alert.alert(t('subscription.noRestores'), t('subscription.noRestoresMessage'));
       }
     } catch (error: any) {
       const msg = error?.message ?? String(error);
-      Alert.alert('Herstel mislukt', `Probeer het opnieuw.\n\nFout: ${msg}`);
+      Alert.alert(t('subscription.restoreFailed'), t('subscription.restoreError', { message: msg }));
     } finally {
       setRestoring(false);
     }
@@ -197,17 +345,17 @@ export default function SubscriptionScreen({ navigation }: Props) {
       <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={styles.top}>
           <Text style={styles.moon}>☽</Text>
-          <Text style={styles.proLabel}>FAJR PRO</Text>
-          <Text style={styles.title}>Actief abonnement</Text>
-          <Text style={styles.premiumSub}>Je hebt toegang tot alle functies</Text>
+          <Text style={styles.proLabel}>{t('subscription.pro')}</Text>
+          <Text style={styles.title}>{t('subscription.activeSubscription')}</Text>
+          <Text style={styles.premiumSub}>{t('subscription.accessAll')}</Text>
         </View>
 
         <View style={styles.bottom}>
           <TouchableOpacity style={styles.button} activeOpacity={0.8} onPress={() => navigation.navigate('SoundPicker', { fromOnboarding: true })}>
-            <Text style={styles.buttonText}>Ga naar de app</Text>
+            <Text style={styles.buttonText}>{t('subscription.goToApp')}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleCustomerCenter}>
-            <Text style={styles.restore}>Beheer abonnement</Text>
+            <Text style={styles.restore}>{t('subscription.manageSubscription')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -222,7 +370,7 @@ export default function SubscriptionScreen({ navigation }: Props) {
       return (
         <View style={styles.buttonInner}>
           <ActivityIndicator color={Colors.primaryDark} size="small" />
-          <Text style={styles.buttonText}>  Product laden...</Text>
+          <Text style={styles.buttonText}>  {t('subscription.loadingProducts')}</Text>
         </View>
       );
     }
@@ -230,14 +378,14 @@ export default function SubscriptionScreen({ navigation }: Props) {
       return (
         <View style={styles.buttonInner}>
           <ActivityIndicator color={Colors.primaryDark} size="small" />
-          <Text style={styles.buttonText}>  Verwerken...</Text>
+          <Text style={styles.buttonText}>  {t('subscription.processing')}</Text>
         </View>
       );
     }
     if (!monthlyPackage) {
-      return <Text style={styles.buttonTextMuted}>Product niet beschikbaar</Text>;
+      return <Text style={styles.buttonTextMuted}>{t('subscription.notAvailable')}</Text>;
     }
-    return <Text style={styles.buttonText}>Start nu — €4,99/maand</Text>;
+    return <Text style={styles.buttonText}>{t('subscription.startNow')}</Text>;
   }
 
   return (
@@ -245,8 +393,8 @@ export default function SubscriptionScreen({ navigation }: Props) {
       {/* Bovenaan */}
       <View style={styles.top}>
         <Text style={styles.moon}>☽</Text>
-        <Text style={styles.proLabel}>FAJR PRO</Text>
-        <Text style={styles.title}>Start vandaag</Text>
+        <Text style={styles.proLabel}>{t('subscription.pro')}</Text>
+        <Text style={styles.title}>{t('subscription.startToday')}</Text>
       </View>
 
       {/* Voordelen */}
@@ -254,16 +402,16 @@ export default function SubscriptionScreen({ navigation }: Props) {
         {BENEFITS.map((benefit, index) => (
           <View key={index} style={styles.benefitRow}>
             <Text style={styles.benefitCheck}>✓</Text>
-            <Text style={styles.benefitText}>{benefit}</Text>
+            <Text style={styles.benefitText}>{t(benefit)}</Text>
           </View>
         ))}
       </View>
 
       {/* Prijs kaart */}
       <View style={styles.priceCard}>
-        <Text style={styles.productName}>Fajr Premium Monthly</Text>
-        <Text style={styles.price}>€4,99 / maand</Text>
-        <Text style={styles.priceSub}>Automatisch verlengbaar · Maandelijks opzegbaar</Text>
+        <Text style={styles.productName}>{t('subscription.productName')}</Text>
+        <Text style={styles.price}>{t('subscription.price')}</Text>
+        <Text style={styles.priceSub}>{t('subscription.priceInfo')}</Text>
       </View>
 
       {/* Onderaan */}
@@ -280,14 +428,14 @@ export default function SubscriptionScreen({ navigation }: Props) {
         {/* Retry bij load fout */}
         {!loadingProducts && !monthlyPackage && (
           <TouchableOpacity style={styles.retryButton} onPress={loadOfferings}>
-            <Text style={styles.retryText}>Opnieuw laden</Text>
+            <Text style={styles.retryText}>{t('subscription.retry')}</Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity onPress={handleRestore} disabled={restoring}>
           {restoring
             ? <ActivityIndicator color={Colors.goldAccent} size="small" />
-            : <Text style={styles.restore}>Restore purchases</Text>
+            : <Text style={styles.restore}>{t('subscription.restore')}</Text>
           }
         </TouchableOpacity>
 
@@ -298,11 +446,11 @@ export default function SubscriptionScreen({ navigation }: Props) {
         {/* Compliance links */}
         <View style={styles.legalRow}>
           <TouchableOpacity onPress={() => Linking.openURL(PRIVACY_URL)}>
-            <Text style={styles.legalLink}>Privacybeleid</Text>
+            <Text style={styles.legalLink}>{t('subscription.privacy')}</Text>
           </TouchableOpacity>
           <Text style={styles.legalDivider}>·</Text>
           <TouchableOpacity onPress={() => Linking.openURL(TERMS_URL)}>
-            <Text style={styles.legalLink}>Gebruiksvoorwaarden</Text>
+            <Text style={styles.legalLink}>{t('subscription.terms')}</Text>
           </TouchableOpacity>
         </View>
       </View>
