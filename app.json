@@ -2,7 +2,7 @@
   "expo": {
     "name": "Fajr",
     "slug": "fajr-app",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.rezjwanaziz.fajr",
-      "buildNumber": "42",
+      "buildNumber": "60",
       "infoPlist": {
         "NSCameraUsageDescription": "De app heeft toegang tot je camera nodig om een foto te maken van je scan object en om het alarm te stoppen.",
         "NSUserNotificationUsageDescription": "Fajr gebruikt notificaties om je wekker te laten afgaan.",
