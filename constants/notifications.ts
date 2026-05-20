@@ -12,6 +12,8 @@ const SOUND_FILENAMES: Record<string, string> = {
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),
@@ -47,10 +49,7 @@ export async function scheduleFajrAlarm(hour: number, minute: number): Promise<v
       title: 'Fajr tijd 🌙',
       body: 'Tijd om op te staan voor Fajr',
       sound: soundFile,
-      ios: {
-        sound: soundFile,
-        interruptionLevel: 'timeSensitive' as const,
-      },
+      interruptionLevel: 'timeSensitive' as const,
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,

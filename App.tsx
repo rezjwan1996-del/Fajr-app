@@ -10,8 +10,10 @@ import { configureAudioSession, startAlarmSound } from './constants/alarm';
 import { loadOnboardingComplete, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, saveAlarmChallengeActive, clearAlarmTriggerTimestamp } from './constants/storage';
 import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
+import { checkForceUpdate } from './lib/forceUpdate';
 import './lib/supabase';
 import './lib/i18n';
+import ForceUpdateScreen from './components/ForceUpdateScreen';
 import OnboardingScreen from './screens/OnboardingScreen';
 import HomeScreen from './screens/HomeScreen';
 import AlarmScreen from './screens/AlarmScreen';
@@ -40,6 +42,9 @@ export default function App() {
   const navigationRef = useRef<NavigationContainerRef<RootStackParamList>>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [initialRoute, setInitialRoute] = useState<'Onboarding' | 'Home' | 'Alarm'>('Onboarding');
+  const [forceUpdateRequired, setForceUpdateRequired] = useState(false);
+  const [forceUpdateStoreUrl, setForceUpdateStoreUrl] = useState('');
+  const [forceUpdateMessage, setForceUpdateMessage] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -52,6 +57,15 @@ export default function App() {
             return; // app herlaadt, rest niet uitvoeren
           }
         } catch {}
+      }
+
+      const forceUpdate = await checkForceUpdate();
+      if (forceUpdate.required) {
+        setForceUpdateRequired(true);
+        setForceUpdateStoreUrl(forceUpdate.storeUrl);
+        setForceUpdateMessage(forceUpdate.message);
+        setIsLoading(false);
+        return;
       }
 
       configureAudioSession()
@@ -215,6 +229,14 @@ export default function App() {
     );
   }
 
+  if (forceUpdateRequired) {
+    return (
+      <SafeAreaProvider>
+        <ForceUpdateScreen storeUrl={forceUpdateStoreUrl} message={forceUpdateMessage} />
+      </SafeAreaProvider>
+    );
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
@@ -223,7 +245,7 @@ export default function App() {
           <Stack.Screen name="Onboarding" component={OnboardingScreen} />
           <Stack.Screen name="Home" component={HomeScreen} />
           <Stack.Screen name="Alarm" component={AlarmScreen} />
-          <Stack.Screen name="Routine" component={RoutineScreen} options={{ unmountOnBlur: true }} />
+          <Stack.Screen name="Routine" component={RoutineScreen} />
           <Stack.Screen name="Completed" component={CompletedScreen} />
           <Stack.Screen name="SoundPicker" component={SoundPickerScreen} />
           <Stack.Screen name="SetupScan" component={SetupScanScreen} />

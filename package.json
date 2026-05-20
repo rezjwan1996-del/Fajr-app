@@ -17,6 +17,7 @@
     "alarm-kit-module": "file:./modules/alarm-kit-module",
     "canvas": "^3.2.3",
     "expo": "~54.0.34",
+    "expo-application": "~7.0.8",
     "expo-av": "~16.0.8",
     "expo-background-fetch": "~14.0.9",
     "expo-build-properties": "~1.0.10",

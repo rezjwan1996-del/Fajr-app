@@ -123,6 +123,11 @@
       "wasbak": "Wasbak"
     }
   },
+  "forceUpdate": {
+    "title": "Update vereist",
+    "button": "Update nu",
+    "messageFallback": "Er is een nieuwe versie beschikbaar. Update de app om door te gaan."
+  },
   "subscription": {
     "notAvailable": "Niet beschikbaar",
     "errorNoOfferings": "Er zijn geen abonnementen beschikbaar. Controleer je internetverbinding en probeer opnieuw.",

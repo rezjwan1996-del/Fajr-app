@@ -123,6 +123,11 @@
       "wasbak": "sink"
     }
   },
+  "forceUpdate": {
+    "title": "Update required",
+    "button": "Update now",
+    "messageFallback": "A new version is available. Update the app to continue."
+  },
   "subscription": {
     "notAvailable": "Not available",
     "errorNoOfferings": "No subscriptions available. Check your internet connection and try again.",
