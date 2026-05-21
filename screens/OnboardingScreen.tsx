@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -35,9 +35,19 @@ export default function OnboardingScreen({ navigation }: Props) {
   const scrollRef = useRef<ScrollView>(null);
   const [currentPage, setCurrentPage] = useState(0);
   const [referralCode, setReferralCode] = useState('');
+  const [affiliatePrefilled, setAffiliatePrefilled] = useState(false);
   const { t } = useTranslation();
 
-  console.log('[Onboarding] render — PAGES.length:', PAGES.length, 'currentPage:', currentPage);
+  useEffect(() => {
+    if (currentPage !== 3) return;
+    AsyncStorage.getItem('affiliate_ref')
+      .then((existing) => {
+        if (!existing) return;
+        setReferralCode(existing);
+        setAffiliatePrefilled(true);
+      })
+      .catch(() => {});
+  }, [currentPage]);
 
   function goNext() {
     if (currentPage < PAGES.length - 1) {
@@ -52,7 +62,6 @@ export default function OnboardingScreen({ navigation }: Props) {
     const code = referralCode.trim().toLowerCase();
     if (code) {
       await AsyncStorage.setItem('affiliate_ref', code);
-      console.log('Saved affiliate_ref:', code);
     }
     await saveOnboardingComplete();
     navigation.replace('Subscription');
@@ -120,7 +129,8 @@ export default function OnboardingScreen({ navigation }: Props) {
             <TextInput
               style={styles.referralInput}
               value={referralCode}
-              onChangeText={setReferralCode}
+              onChangeText={affiliatePrefilled ? undefined : setReferralCode}
+              editable={!affiliatePrefilled}
               placeholder={t('onboarding.referralPlaceholder')}
               placeholderTextColor="#8e8e93"
               autoCapitalize="none"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, AppStateStatus, View, ActivityIndicator } from 'react-native';
+import { AppState, AppStateStatus, Linking, View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, NavigationContainerRef } from '@react-navigation/native';
@@ -11,6 +11,7 @@ import { loadOnboardingComplete, loadAlarmChallengeActive, loadAlarmTriggerTimes
 import { alarmKitGetAndClearAlarmStopped } from './src/utils/AlarmKitNative';
 import { configureRevenueCat } from './constants/purchases';
 import { checkForceUpdate } from './lib/forceUpdate';
+import { handleDeepLink } from './lib/deepLink';
 import './lib/supabase';
 import './lib/i18n';
 import ForceUpdateScreen from './components/ForceUpdateScreen';
@@ -76,6 +77,8 @@ export default function App() {
       } catch (e) {
         console.error('[RevenueCat] configuratie mislukt:', e);
       }
+
+      await handleDeepLink(await Linking.getInitialURL());
 
       // Als app geopend werd via AlarmKit Stop/slide
       const alarmKitStopped = await alarmKitGetAndClearAlarmStopped();
@@ -202,6 +205,10 @@ export default function App() {
       }
     });
 
+    const deepLinkSub = Linking.addEventListener('url', ({ url }) => {
+      handleDeepLink(url);
+    });
+
     // Interval: vang FajrStopIntent op terwijl app al actief is (banner tap gevolgd door X tap)
     // openAppWhenRun=true veroorzaakt dan geen AppState transitie
     const stopFlagInterval = setInterval(async () => {
@@ -217,6 +224,7 @@ export default function App() {
       responseSubscription.remove();
       receivedSubscription.remove();
       appStateSubscription.remove();
+      deepLinkSub.remove();
       clearInterval(stopFlagInterval);
     };
   }, []);
