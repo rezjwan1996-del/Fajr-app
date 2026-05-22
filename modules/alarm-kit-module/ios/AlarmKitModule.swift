@@ -29,6 +29,25 @@ public class AlarmKitModule: Module {
       return value
     }
 
+    AsyncFunction("cancelAlarm") { () -> Bool in
+      #if canImport(AlarmKit)
+      if #available(iOS 26.0, *) {
+        do {
+          let mainId = UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+          let snoozeId = UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+
+          try? await AlarmManager.shared.cancel(id: mainId)
+          try? await AlarmManager.shared.cancel(id: snoozeId)
+
+          return true
+        } catch {
+          return false
+        }
+      }
+      #endif
+      return false
+    }
+
     AsyncFunction("requestAuthorization") { () -> String in
       #if canImport(AlarmKit)
       if #available(iOS 26.0, *) {
@@ -81,7 +100,9 @@ public class AlarmKitModule: Module {
             countdownDuration: countdown,
             attributes: attributes
           )
-          try await AlarmManager.shared.schedule(id: UUID(), configuration: configuration)
+          let alarmId = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+          try? await AlarmManager.shared.cancel(id: alarmId)
+          try await AlarmManager.shared.schedule(id: alarmId, configuration: configuration)
           return "scheduled"
         } catch {
           return "error: \(error.localizedDescription)"
@@ -124,7 +145,12 @@ public class AlarmKitModule: Module {
             attributes: attributes,
             stopIntent: FajrStopIntent()
           )
-          try await AlarmManager.shared.schedule(id: UUID(), configuration: configuration)
+          let alarmId = duration <= 15
+            ? UUID(uuidString: "22222222-2222-2222-2222-222222222222")!
+            : UUID(uuidString: "11111111-1111-1111-1111-111111111111")!
+
+          try? await AlarmManager.shared.cancel(id: alarmId)
+          try await AlarmManager.shared.schedule(id: alarmId, configuration: configuration)
           return true
         } catch {
           return false

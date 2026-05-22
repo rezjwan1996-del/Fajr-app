@@ -14,8 +14,15 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useTranslation } from 'react-i18next';
 import { RootStackParamList } from '../App';
 import { Colors } from '../constants/colors';
-import { startAlarmSound, stopAlarmSound, ensureAlarmSoundPlaying } from '../constants/alarm';
+import {
+  startAlarmSound,
+  stopAlarmSound,
+  ensureAlarmSoundPlaying,
+} from '../constants/alarm';
+import { schedulePersistentSnoozeAlarm, cancelPersistentSnoozeAlarm } from '../constants/notifications';
+import { alarmKitScheduleAlarm, alarmKitCancelAlarm } from '../src/utils/AlarmKitNative';
 import { loadScanObject, saveAlarmChallengeActive, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, clearAlarmTriggerTimestamp } from '../constants/storage';
+
 
 const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
 const OPENAI_API_KEY_HINT = OPENAI_API_KEY ? `${OPENAI_API_KEY.slice(0, 8)}...${OPENAI_API_KEY.slice(-4)}` : 'n/a';
@@ -44,6 +51,32 @@ export default function AlarmScreen({ navigation }: Props) {
   const [scanError, setScanError] = useState<string | null>(null);
   const [failCount, setFailCount] = useState(0);
   const cameraRef = useRef<CameraView>(null);
+  const lastSnoozeScheduledAtRef = useRef<number>(0);
+
+  async function schedulePersistentSnoozeIfActive(reason: string): Promise<void> {
+    const challengeActive = await loadAlarmChallengeActive();
+    if (!challengeActive) return;
+
+    const now = Date.now();
+
+    if (now - lastSnoozeScheduledAtRef.current < 8000) {
+      console.log('[PersistentSnooze] skip duplicate:', reason);
+      return;
+    }
+
+    lastSnoozeScheduledAtRef.current = now;
+
+    await cancelPersistentSnoozeAlarm();
+
+    const snoozeTimestamp = Math.floor((now + 10_000) / 1000);
+    const nativeScheduled = await alarmKitScheduleAlarm(snoozeTimestamp, 'Fajr tijd');
+
+    console.log('[PersistentSnooze] reason:', reason, 'nativeScheduled:', nativeScheduled);
+
+    if (!nativeScheduled) {
+      await schedulePersistentSnoozeAlarm(10);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -74,19 +107,39 @@ export default function AlarmScreen({ navigation }: Props) {
     })();
 
     const appStateSubscription = AppState.addEventListener('change', async (nextState) => {
+      const challengeStillActive = await loadAlarmChallengeActive();
+
       if (nextState === 'active') {
-        const challengeStillActive = await loadAlarmChallengeActive();
+        lastSnoozeScheduledAtRef.current = 0;
+        await alarmKitCancelAlarm();
+        await cancelPersistentSnoozeAlarm();
         console.log('[AlarmScreen] foreground — challengeActive:', challengeStillActive);
         if (challengeStillActive) {
           ensureAlarmSoundPlaying();
         }
+        return;
+      }
+
+      if ((nextState === 'inactive' || nextState === 'background') && challengeStillActive) {
+        await schedulePersistentSnoozeIfActive(`app state: ${nextState}`);
       }
     });
 
     return () => {
       appStateSubscription.remove();
-      stopAlarmSound();
-      console.log('[AlarmScreen] unmount — audio gestopt');
+
+      (async () => {
+        const challengeActive = await loadAlarmChallengeActive();
+
+        if (challengeActive) {
+          await stopAlarmSound();
+          await schedulePersistentSnoozeIfActive('unmount');
+        } else {
+          await stopAlarmSound();
+        }
+      })();
+
+      console.log('[AlarmScreen] unmount');
     };
   }, []);
 

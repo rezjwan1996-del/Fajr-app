@@ -60,4 +60,32 @@ export async function scheduleFajrAlarm(hour: number, minute: number): Promise<v
 
 export async function cancelFajrAlarm(): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(ALARM_IDENTIFIER);
+  await Notifications.cancelScheduledNotificationAsync(`${ALARM_IDENTIFIER}-snooze`);
+}
+
+export async function cancelPersistentSnoozeAlarm(): Promise<void> {
+  await Notifications.cancelScheduledNotificationAsync(`${ALARM_IDENTIFIER}-snooze`);
+  await Notifications.dismissAllNotificationsAsync();
+}
+export async function schedulePersistentSnoozeAlarm(secondsFromNow: number = 10): Promise<void> {
+  const soundKey = await loadSoundChoice();
+  const soundFile = SOUND_FILENAMES[soundKey] ?? 'alarm1.wav';
+
+  const snoozeDate = new Date(Date.now() + secondsFromNow * 1000);
+
+  await Notifications.scheduleNotificationAsync({
+    identifier: `${ALARM_IDENTIFIER}-snooze`,
+    content: {
+      title: 'Fajr tijd 🌙',
+      body: 'Scan voltooien om het alarm te stoppen',
+      sound: soundFile,
+      interruptionLevel: 'timeSensitive' as const,
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: snoozeDate,
+    },
+  });
+
+  console.log('[PersistentSnooze] gepland over', secondsFromNow, 'sec');
 }
