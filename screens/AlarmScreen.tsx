@@ -24,7 +24,7 @@ import { alarmKitScheduleAlarm, alarmKitCancelAlarm } from '../src/utils/AlarmKi
 import { loadScanObject, saveAlarmChallengeActive, loadAlarmChallengeActive, loadAlarmTriggerTimestamp, clearAlarmTriggerTimestamp } from '../constants/storage';
 
 
-const OPENAI_API_KEY = process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '';
+const OPENAI_API_KEY = (process.env.EXPO_PUBLIC_OPENAI_API_KEY ?? '').trim();
 const OPENAI_API_KEY_HINT = OPENAI_API_KEY ? `${OPENAI_API_KEY.slice(0, 8)}...${OPENAI_API_KEY.slice(-4)}` : 'n/a';
 
 const OBJECT_PROMPT: Record<string, string> = {
